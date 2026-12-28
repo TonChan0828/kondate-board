@@ -1,0 +1,20 @@
+import { createHash, randomBytes } from "node:crypto";
+
+const PREFIX = "kdt_";
+const BEARER_API_KEY = /^[Bb]earer (kdt_[A-Za-z0-9_-]{43})$/;
+
+export function readApiKey(authorization: string | null): string | null {
+  return authorization?.match(BEARER_API_KEY)?.[1] ?? null;
+}
+
+export function generateApiKey(): string {
+  return PREFIX + randomBytes(32).toString("base64url");
+}
+
+/**
+ * パスワード用の遅いハッシュは使わない。キーは256ビットの乱数で総当たりできず、
+ * 呼び出しのたびに照合するため、遅いと全部の要求が遅くなる。
+ */
+export function hashApiKey(key: string): string {
+  return createHash("sha256").update(key).digest("hex");
+}
