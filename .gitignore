@@ -1,0 +1,29 @@
+# 依存と生成物
+/node_modules
+/.next/
+/out/
+/coverage
+*.tsbuildinfo
+next-env.d.ts
+
+# テストの生成物
+/.features-gen/
+/test-results/
+/playwright-report/
+
+# 秘密の値（.env.example だけを共有する）
+.env*
+!.env.example
+*.pem
+client_secret_*.json
+/supabase/signing_keys.json
+
+# ツールの作業ファイル
+.DS_Store
+.vercel
+.playwright-mcp/
+.superpowers/
+.claude/settings.local.json
+supabase/.temp
+supabase/.branches
+npm-debug.log*
