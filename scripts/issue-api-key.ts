@@ -4,8 +4,9 @@
 //
 // 接続先は ADMIN_DATABASE_URL で渡す。引数にすると、シェルの履歴に残ってしまう。
 import { parseArgs } from "node:util";
-import postgres from "postgres";
 import { generateApiKey, hashApiKey } from "../lib/auth/api-key.ts";
+import { ConfigError } from "../lib/config.ts";
+import { connect } from "../lib/db/connect.ts";
 
 const USAGE =
   "使い方: npm run key:issue -- --email <メール> --name <用途> --access <read|propose> [--household <ID>]";
@@ -29,8 +30,7 @@ function readArguments() {
 async function issue(url: string) {
   const { email, name, access, household } = readArguments();
   const { hostname } = new URL(url);
-  const isLocal = ["127.0.0.1", "localhost"].includes(hostname);
-  const sql = postgres(url, { max: 1, prepare: false, ssl: isLocal ? false : "require" });
+  const sql = connect(url);
   try {
     const memberships = await sql<{ household_id: string; user_id: string; name: string }[]>`
       select m.household_id, m.user_id, h.name
@@ -66,7 +66,13 @@ try {
   if (!url) throw new Refused("ADMIN_DATABASE_URL に、管理者の接続先を設定してください。");
   await issue(url);
 } catch (error) {
-  // 想定外の失敗の詳細には、接続先が含まれることがある
-  console.error(error instanceof Refused ? error.message : `発行できませんでした。\n${USAGE}`);
+  console.error(explain(error));
   process.exitCode = 1;
+}
+
+function explain(error: unknown): string {
+  if (error instanceof Refused || error instanceof ConfigError) return error.message;
+  // 想定外の失敗の文言には接続先が含まれることがあるので、番号だけを出す
+  const code = error instanceof Error && "code" in error ? error.code : "原因不明";
+  return `発行できませんでした（${code}）。\n${USAGE}`;
 }

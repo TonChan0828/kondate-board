@@ -11,10 +11,12 @@ let family: { householdId: string; userId: string };
 
 const emailOf = (userId: string) => `${userId}@example.test`;
 
-async function issue(...args: string[]) {
+const issue = (...args: string[]) => issueAt(process.env.TEST_ADMIN_DATABASE_URL!, ...args);
+
+async function issueAt(url: string, ...args: string[]) {
   try {
     const { stdout, stderr } = await run("node", ["scripts/issue-api-key.ts", ...args], {
-      env: { ...process.env, ADMIN_DATABASE_URL: process.env.TEST_ADMIN_DATABASE_URL },
+      env: { ...process.env, ADMIN_DATABASE_URL: url },
     });
     return { code: 0, stdout, stderr };
   } catch (error) {
@@ -89,6 +91,19 @@ describe("APIキーを発行する", () => {
     expect(stdout).not.toContain("kdt_");
     expect(stderr).toMatch(/^使い方/);
     expect(await keysOf(family.userId)).toEqual(before);
+  });
+
+  it.each([
+    ["つながらない", "postgres://admin:himitsu@127.0.0.1:1/postgres", "ECONNREFUSED"],
+    ["証明書の設定がない", "postgres://admin:himitsu@db.example:6543/postgres", "DATABASE_CA_CERT"],
+  ])("%s なら、原因の手がかりを示し、接続先の中身は出さない", async (_, url, clue) => {
+    const { code, stdout, stderr } = await issueAt(
+      url,
+      ...["--email", emailOf(family.userId), "--name", "Muse", "--access", "read"],
+    );
+    expect(code).toBe(1);
+    expect(stderr).toContain(clue);
+    expect(stdout + stderr).not.toContain("himitsu");
   });
 
   it("入っていない家族を指定したら、発行しない", async () => {
