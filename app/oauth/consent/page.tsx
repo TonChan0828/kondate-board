@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { isTrustedAiReturnUrl } from "@/lib/auth/return-url";
-import { createSessionClient } from "@/lib/supabase/server";
+import { SubmitButton } from "@/app/submit-button";
 import { answerConsent } from "./actions";
+import { loadConsent } from "./load";
 
 export const metadata: Metadata = { title: "AIの接続 | 献立ボード" };
 
@@ -12,29 +12,51 @@ export default async function ConsentPage({ searchParams }: Props) {
   const { authorization_id: id } = await searchParams;
   if (typeof id !== "string" || !id) return <Unusable />;
 
-  const supabase = await createSessionClient();
-  const { data: login } = await supabase.auth.getUser();
-  if (!login.user) {
-    const next = `/oauth/consent?${new URLSearchParams({ authorization_id: id })}`;
-    redirect(`/login?${new URLSearchParams({ next })}`);
+  const consent = await loadConsent(id);
+  switch (consent.state) {
+    case "logged-out": {
+      const next = `/oauth/consent?${new URLSearchParams({ authorization_id: id })}`;
+      return redirect(`/login?${new URLSearchParams({ next })}`);
+    }
+    case "approved":
+      return redirect(consent.returnUrl);
+    case "unusable":
+      return <Unusable />;
+    case "unavailable":
+      return (
+        <Notice title="いま確かめられません">
+          少し待ってから、このページを読み込み直してください。
+        </Notice>
+      );
+    case "no-household":
+      return (
+        <Notice title="まだ家族に入っていません">
+          家族に入ってから、もう一度、AIの画面から接続をやり直してください。
+        </Notice>
+      );
+    case "asking":
+      return <Question id={id} {...consent} />;
   }
+}
 
-  const { data: request, error } = await supabase.auth.oauth.getAuthorizationDetails(id);
-  if (error) return <Unusable />;
-  if ("redirect_url" in request) {
-    // 同じ AI を前に許可していると、Supabase は確認を求めずに戻り先を返す
-    if (!isTrustedAiReturnUrl(request.redirect_url)) return <Unusable />;
-    redirect(request.redirect_url);
-  }
-  if (!isTrustedAiReturnUrl(request.redirect_uri)) return <Unusable />;
+type QuestionProps = {
+  id: string;
+  aiName: string;
+  returnHost: string;
+  email: string;
+  household: string;
+};
 
+function Question({ id, aiName, returnHost, email, household }: QuestionProps) {
   return (
-    <Screen title={`「${request.client.name}」をつなぎますか？`}>
+    <Screen title={`「${aiName}」をつなぎますか？`}>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
         <dt>戻り先</dt>
-        <dd className="font-bold break-all">{new URL(request.redirect_uri).host}</dd>
+        <dd className="font-bold break-all">{returnHost}</dd>
         <dt>あなた</dt>
-        <dd className="break-all">{login.user.email}</dd>
+        <dd className="break-all">{email}</dd>
+        <dt>家族</dt>
+        <dd className="break-words">{household}</dd>
       </dl>
       <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm leading-relaxed">
         名前は、つなぐ側が自分で付けたものです。戻り先に見覚えがなければ、許可しないでください。
@@ -52,20 +74,12 @@ export default async function ConsentPage({ searchParams }: Props) {
 
       <form action={answerConsent} className="mt-6 space-y-3">
         <input type="hidden" name="authorization_id" value={id} />
-        <button
-          name="answer"
-          value="approve"
-          className="bg-brand min-h-12 w-full rounded-xl px-4 font-bold text-white"
-        >
+        <SubmitButton name="answer" value="approve" className="bg-brand text-white">
           許可する
-        </button>
-        <button
-          name="answer"
-          value="deny"
-          className="border-brand text-brand min-h-12 w-full rounded-xl border-2 px-4 font-bold"
-        >
+        </SubmitButton>
+        <SubmitButton name="answer" value="deny" className="border-brand text-brand border-2">
           許可しない
-        </button>
+        </SubmitButton>
       </form>
     </Screen>
   );
@@ -73,10 +87,16 @@ export default async function ConsentPage({ searchParams }: Props) {
 
 function Unusable() {
   return (
-    <Screen title="この接続の依頼は使えません">
-      <p className="mt-4 leading-relaxed">
-        時間が過ぎたか、すでに使われています。もう一度、AIの画面から接続をやり直してください。
-      </p>
+    <Notice title="この接続の依頼は使えません">
+      時間が過ぎたか、すでに使われています。もう一度、AIの画面から接続をやり直してください。
+    </Notice>
+  );
+}
+
+function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Screen title={title}>
+      <p className="mt-4 leading-relaxed">{children}</p>
     </Screen>
   );
 }

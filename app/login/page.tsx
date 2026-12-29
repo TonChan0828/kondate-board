@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SubmitButton } from "@/app/submit-button";
 import { safeReturnPath } from "@/lib/auth/return-url";
 import { logInWithGoogle } from "./actions";
 
@@ -20,9 +21,7 @@ export default async function LoginPage({ searchParams }: Props) {
         )}
         <form action={logInWithGoogle} className="mt-5">
           <input type="hidden" name="next" value={safeReturnPath(next)} />
-          <button className="bg-brand min-h-12 w-full rounded-xl px-4 font-bold text-white">
-            Googleでログイン
-          </button>
+          <SubmitButton className="bg-brand text-white">Googleでログイン</SubmitButton>
         </form>
       </section>
     </main>

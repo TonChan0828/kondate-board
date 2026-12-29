@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { isTrustedAiReturnUrl } from "@/lib/auth/return-url";
+import { logFailure } from "@/lib/log";
 import { createSessionClient } from "@/lib/supabase/server";
 
 export async function answerConsent(form: FormData): Promise<void> {
@@ -12,7 +13,11 @@ export async function answerConsent(form: FormData): Promise<void> {
       ? await oauth.approveAuthorization(authorizationId, { skipBrowserRedirect: true })
       : await oauth.denyAuthorization(authorizationId, { skipBrowserRedirect: true });
 
-  // 依頼の番号を付けずに戻すと、画面が「使えない依頼」として、やり直し方を示す
-  if (error || !isTrustedAiReturnUrl(data.redirect_url)) redirect("/oauth/consent");
+  if (error) {
+    logFailure("/oauth/consent answer", error);
+    // 同じ画面に戻すと、まだ使える依頼ならもう一度たずね、使えなければ理由を示す
+    redirect(`/oauth/consent?${new URLSearchParams({ authorization_id: authorizationId })}`);
+  }
+  if (!isTrustedAiReturnUrl(data.redirect_url)) redirect("/oauth/consent");
   redirect(data.redirect_url);
 }
