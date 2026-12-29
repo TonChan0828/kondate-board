@@ -5,7 +5,13 @@ import nextTs from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  { rules: { "@typescript-eslint/no-explicit-any": "error" } },
+  {
+    rules: {
+      "@typescript-eslint/no-explicit-any": "error",
+      // 一部の項目を除いた残りを取り出す書き方は許す
+      "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }],
+    },
+  },
   {
     // 画面・API・MCP が同じ処理を通るように、core は入口の都合を知らないままにする
     files: ["core/**/*.ts"],

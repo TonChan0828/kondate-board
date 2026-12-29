@@ -1,0 +1,100 @@
+import {
+  Client,
+  StreamableHTTPClientTransport,
+  UnauthorizedError,
+  type OAuthClientProvider,
+} from "@modelcontextprotocol/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { adminDb } from "./admin-db";
+
+const CALLBACK = "https://ai.example.test/callback";
+
+type Registered = NonNullable<Awaited<ReturnType<OAuthClientProvider["clientInformation"]>>>;
+type Tokens = NonNullable<Awaited<ReturnType<OAuthClientProvider["tokens"]>>>;
+
+/**
+ * 本物の AI の代わり。MCP の URL だけを知っている状態から、ログイン先の探索、自動登録、
+ * 本人の承認、トークンの取得までを、実際の手順どおりに行う。
+ */
+export class TestAi {
+  #registered: Registered | undefined;
+  #tokens: Tokens | undefined;
+  #verifier = "";
+  #authorizationUrl: URL | undefined;
+  #client: Client | undefined;
+
+  readonly #provider: OAuthClientProvider = {
+    redirectUrl: CALLBACK,
+    clientMetadata: {
+      client_name: "テスト用のAI",
+      redirect_uris: [CALLBACK],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    clientInformation: () => this.#registered,
+    saveClientInformation: (information) => void (this.#registered = information),
+    tokens: () => this.#tokens,
+    saveTokens: (tokens) => void (this.#tokens = tokens),
+    redirectToAuthorization: (url) => void (this.#authorizationUrl = url),
+    saveCodeVerifier: (verifier) => void (this.#verifier = verifier),
+    codeVerifier: () => this.#verifier,
+  };
+
+  get accessToken(): string {
+    if (!this.#tokens) throw new Error("まだつながっていません");
+    return this.#tokens.access_token;
+  }
+
+  get clientId(): string {
+    if (!this.#registered) throw new Error("まだ登録していません");
+    return this.#registered.client_id;
+  }
+
+  async connect(mcpUrl: string, user: SupabaseClient): Promise<void> {
+    const first = new StreamableHTTPClientTransport(new URL(mcpUrl), {
+      authProvider: this.#provider,
+    });
+    try {
+      await new Client({ name: "test-ai", version: "1.0.0" }).connect(first);
+      throw new Error("ログインしていないのに、つながりました");
+    } catch (error) {
+      if (!(error instanceof UnauthorizedError)) throw error;
+    }
+    await first.finishAuth(await this.#approve(user));
+
+    this.#client = new Client({ name: "test-ai", version: "1.0.0" });
+    await this.#client.connect(
+      new StreamableHTTPClientTransport(new URL(mcpUrl), { authProvider: this.#provider }),
+    );
+  }
+
+  async #approve(user: SupabaseClient): Promise<string> {
+    const response = await fetch(this.#authorizationUrl!, { redirect: "manual" });
+    const consent = new URL(response.headers.get("location") ?? "", this.#authorizationUrl);
+    const authorizationId = consent.searchParams.get("authorization_id");
+    if (!authorizationId) throw new Error(`許可画面に進めません: ${response.status} ${consent}`);
+
+    // 本物の許可画面と同じく、内容を取り出してから承認する
+    await user.auth.oauth.getAuthorizationDetails(authorizationId);
+    const { data, error } = await user.auth.oauth.approveAuthorization(authorizationId, {
+      skipBrowserRedirect: true,
+    });
+    if (error) throw error;
+    const code = new URL(data.redirect_url).searchParams.get("code");
+    if (!code) throw new Error("承認しましたが、認可コードがありません");
+    return code;
+  }
+
+  callTool(name: string, args: Record<string, unknown>) {
+    if (!this.#client) throw new Error("まだつながっていません");
+    return this.#client.callTool({ name, arguments: args });
+  }
+
+  async close(): Promise<void> {
+    await this.#client?.close();
+    if (this.#registered) {
+      await adminDb`delete from auth.oauth_clients where id = ${this.#registered.client_id}::uuid`;
+    }
+  }
+}

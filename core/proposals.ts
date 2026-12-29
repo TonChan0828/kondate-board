@@ -67,7 +67,23 @@ export const proposalInput = z.object({
     .max(7, { error: "7日分までにしてください" }),
 });
 
-export type Proposal = { id: string; request_id: string; status: string; created_at: Date };
+const proposal = z.object({
+  id: z.string(),
+  request_id: z.string(),
+  status: z.enum(["pending", "accepted", "dismissed"]).describe("pending は、本人の確認待ち"),
+  created_at: z.iso.datetime(),
+});
+export const proposalResult = z.object({ proposal });
+export type Proposal = z.infer<typeof proposal>;
+
+type ProposalRow = Omit<Proposal, "created_at"> & { created_at: Date };
+
+const toProposal = ({ id, request_id, status, created_at }: ProposalRow): Proposal => ({
+  id,
+  request_id,
+  status,
+  created_at: created_at.toISOString(),
+});
 
 export async function proposeMealPlan(
   actor: ExternalActor,
@@ -76,27 +92,26 @@ export async function proposeMealPlan(
   const payload = parseInput(proposalInput, input);
   return withActor(actor, async (tx) => {
     // 先に探してから追加すると、同時に届いた2つがどちらも「まだない」と判断してしまう
-    const [added] = await tx<Proposal[]>`
+    const [added] = await tx<ProposalRow[]>`
       insert into public.meal_proposals
         (household_id, source, created_by, client_id, request_id, schema_version, payload)
       values (${actor.householdId}, ${actor.source}, ${actor.userId}, ${actor.clientId},
         ${payload.request_id}, ${payload.schema_version}, ${tx.json(payload)})
       on conflict (household_id, created_by, client_id, request_id) do nothing
       returning id, request_id, status, created_at`;
-    if (added) return { proposal: added, created: true };
+    if (added) return { proposal: toProposal(added), created: true };
 
-    const [previous] = await tx<(Proposal & { is_same: boolean })[]>`
+    const [previous] = await tx<(ProposalRow & { is_same: boolean })[]>`
       select id, request_id, status, created_at, payload = ${tx.json(payload)} as is_same
       from public.meal_proposals
       where household_id = ${actor.householdId} and created_by = ${actor.userId}
         and client_id = ${actor.clientId} and request_id = ${payload.request_id}`;
     if (!previous) throw new Error("the conflicting proposal is not readable");
-    const { is_same, ...proposal } = previous;
-    if (!is_same) {
+    if (!previous.is_same) {
       throw new AppError("invalid", "この番号は、別の内容の提案で使われています。", [
         { path: "request_id", message: "別の番号に変えて送り直してください" },
       ]);
     }
-    return { proposal, created: false };
+    return { proposal: toProposal(previous), created: false };
   });
 }

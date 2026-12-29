@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { generateApiKey, hashApiKey } from "@/lib/auth/api-key";
 import { adminDb } from "./admin-db";
+import { signUp, type LoginUser } from "./login";
 
 export type Role = "owner" | "editor" | "viewer";
 export type DishRole = "main" | "side" | "soup";
@@ -15,6 +16,12 @@ export class TestFamilies {
     await adminDb`insert into auth.users (id, email) values (${id}, ${`${id}@example.test`})`;
     this.#users.push(id);
     return id;
+  }
+
+  async createLoginUser(): Promise<LoginUser> {
+    const user = await signUp();
+    this.#users.push(user.userId);
+    return user;
   }
 
   async createHousehold(name = "テストの家族"): Promise<string> {

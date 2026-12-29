@@ -33,3 +33,34 @@ Then("提案が{quoted}で保存される", async ({ family, scenario }, status:
 Then("登録済みの献立は変わらない", async ({ family }) => {
   expect(await mealsOf(family.householdId)).toEqual(family.registeredMeals);
 });
+
+Given("同じ内容の献立の提案がある", async ({ families, family, scenario }) => {
+  scenario.apiKey = await families.issueKey(family);
+  scenario.proposal = proposalInput();
+});
+
+When("APIとMCPからそれぞれ送る", async ({ request, ai, scenario }) => {
+  const viaApi = await request.post("/api/v1/meal-proposals", {
+    headers: { Authorization: `Bearer ${scenario.apiKey}` },
+    data: scenario.proposal,
+  });
+  expect(viaApi.status()).toBe(201);
+  const viaMcp = await ai.callTool("propose_meal_plan", scenario.proposal!);
+  expect(viaMcp.isError, JSON.stringify(viaMcp.content)).toBeFalsy();
+});
+
+Then(
+  "保存された2つの提案は、送信元と識別番号を除いて同じ内容になる",
+  async ({ ai, family, scenario }) => {
+    const proposals = await proposalsOf(family.householdId);
+    expect(proposals.map(({ source }) => source).sort()).toEqual(["api", "mcp"]);
+    expect(proposals.find(({ source }) => source === "mcp")!.client_id).toBe(ai.clientId);
+
+    const [first, second] = proposals.map(
+      // 送信元は source と client_id、識別番号は id
+      ({ id, source, client_id, ...content }) => content,
+    );
+    expect(first).toEqual(second);
+    expect(first!.payload).toEqual(scenario.proposal);
+  },
+);
