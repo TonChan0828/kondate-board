@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // 規約は CLAUDE.md だけに置く。next dev に AGENTS.md を作らせない
   agentRules: false,
+  experimental: { agentUpgrade: false },
   async headers() {
     return [
       {

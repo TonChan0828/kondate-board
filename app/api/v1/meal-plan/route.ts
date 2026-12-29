@@ -1,13 +1,12 @@
-import { AppError } from "@/core/errors";
-import { readApiKey } from "@/lib/auth/api-key";
+import { getMealPlan } from "@/core/meal-plan";
+import { authenticateApiKey } from "@/lib/auth/api-actor";
 import { errorResponse } from "@/lib/http/errors";
 
 export async function GET(request: Request): Promise<Response> {
   try {
-    if (!readApiKey(request.headers.get("authorization"))) {
-      throw new AppError("unauthenticated", "APIキーが必要です。");
-    }
-    return Response.json({ days: [] });
+    const actor = await authenticateApiKey(request);
+    const query = Object.fromEntries(new URL(request.url).searchParams);
+    return Response.json(await getMealPlan(actor, query));
   } catch (error) {
     return errorResponse(error);
   }
