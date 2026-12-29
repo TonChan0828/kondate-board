@@ -17,7 +17,9 @@ export function connect(
     max_pipeline: 1,
     ssl: tlsOptions(new URL(url).hostname, ca),
     connect_timeout: 5,
-    query_timeout: 10,
+    // 返事のない DB では、この2つの合計だけ待つ
+    query_timeout: 8,
+    cancel_timeout: 2,
     idle_timeout: 20,
     onnotice: () => {},
     ...overrides,

@@ -57,8 +57,10 @@ describe("DB が応答しなくなったとき", () => {
 
   it("上限を決めずに接続することはない", async () => {
     const sql = connect(process.env.DATABASE_URL!);
-    expect(sql.options.query_timeout).toBeGreaterThan(0);
-    expect(sql.options.query_timeout).toBeLessThanOrEqual(15);
+    const { query_timeout, cancel_timeout } = sql.options;
+    expect(query_timeout).toBeGreaterThan(0);
+    // 黙った DB では、時間切れのあと、取り消しの返事を待つ時間も加わる
+    expect(query_timeout + cancel_timeout).toBeLessThanOrEqual(10);
     // 応答を待たずに次を送ると、本番のプーラーの版によっては返事が来なくなる
     expect(sql.options.max_pipeline).toBe(1);
     await sql.end();
