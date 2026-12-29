@@ -3,13 +3,13 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/config";
-import { sessionCookieOptions } from "./cookie-options";
+import { sessionClientOptions } from "./options";
 
 /** ログインしている本人としての Supabase。認証にだけ使い、データの読み書きには使わない。 */
 export const createSessionClient = cache(async () => {
   const store = await cookies();
   return createServerClient(supabaseUrl(), supabasePublishableKey(), {
-    cookieOptions: sessionCookieOptions,
+    ...sessionClientOptions(),
     cookies: {
       getAll: () => store.getAll(),
       setAll(all) {

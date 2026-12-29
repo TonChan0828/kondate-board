@@ -22,6 +22,13 @@ export default async function ConsentPage({ searchParams }: Props) {
       return redirect(consent.returnUrl);
     case "unusable":
       return <Unusable />;
+    case "untrusted-return":
+      return (
+        <Notice title="このAIの戻り先には対応していません">
+          つなげるのは、戻り先が「https」で始まるAIか、このパソコンの中で動くAIだけです。
+          やり直しても、同じAIはつなげません。
+        </Notice>
+      );
     case "unavailable":
       return (
         <Notice title="いま確かめられません">
@@ -56,7 +63,7 @@ function Question({ id, aiName, returnHost, email, household }: QuestionProps) {
         <dt>あなた</dt>
         <dd className="break-all">{email}</dd>
         <dt>家族</dt>
-        <dd className="break-words">{household}</dd>
+        <dd className="wrap-anywhere">{household}</dd>
       </dl>
       <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm leading-relaxed">
         名前は、つなぐ側が自分で付けたものです。戻り先に見覚えがなければ、許可しないでください。

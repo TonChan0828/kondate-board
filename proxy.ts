@@ -1,13 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/config";
-import { sessionCookieOptions } from "@/lib/supabase/cookie-options";
+import { sessionClientOptions } from "@/lib/supabase/options";
 
 /** ログインの期限を延ばす。描画中は Cookie を書けず、更新した期限が失われるため、先に行う。 */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   let response = NextResponse.next({ request });
   const supabase = createServerClient(supabaseUrl(), supabasePublishableKey(), {
-    cookieOptions: sessionCookieOptions,
+    ...sessionClientOptions(),
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(all) {

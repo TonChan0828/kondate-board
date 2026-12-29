@@ -4,9 +4,12 @@ import { redirect } from "next/navigation";
 import { isTrustedAiReturnUrl } from "@/lib/auth/return-url";
 import { logFailure } from "@/lib/log";
 import { createSessionClient } from "@/lib/supabase/server";
+import { isAuthorizationId } from "./load";
 
 export async function answerConsent(form: FormData): Promise<void> {
   const authorizationId = String(form.get("authorization_id") ?? "");
+  if (!isAuthorizationId(authorizationId)) redirect("/oauth/consent");
+
   const { oauth } = (await createSessionClient()).auth;
   const { data, error } =
     form.get("answer") === "approve"

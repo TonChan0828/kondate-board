@@ -151,7 +151,7 @@ test("戻り先が確かめられない AI には、許可のボタンを出さ�
   const ai = new TestAi("cursor://callback");
   const connecting = ai.connect(`${baseURL}/api/mcp`, async (authorizationUrl) => {
     await page.goto(authorizationUrl.href);
-    await expect(page.getByText("この接続の依頼は使えません")).toBeVisible();
+    await expect(page.getByText("このAIの戻り先には対応していません")).toBeVisible();
     await expect(page.getByRole("button", { name: /許可/ })).toHaveCount(0);
     throw new Error("ここまで");
   });
