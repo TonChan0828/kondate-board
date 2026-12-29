@@ -23,7 +23,8 @@ npx supabase db push
 
 ## 3. アプリ用ロールのパスワードを決める
 
-管理者の接続先（**Connect** に表示される `postgres` の接続文字列）は、履歴に残らないように入力する。
+管理者の接続先には、**Connect > Session pooler**（ポート 5432、ユーザー名は `postgres.<プロジェクトのID>`）の接続文字列を使う。
+Direct connection は、追加の契約がないと IPv6 でしかつながらない。履歴に残らないように入力する。
 
 ```bash
 read -rs "ADMIN_DATABASE_URL?管理者の接続先: " && export ADMIN_DATABASE_URL
