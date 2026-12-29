@@ -1,13 +1,6 @@
 import { searchRecipes } from "@/core/recipes";
-import { authenticateApiKey } from "@/lib/auth/api-actor";
-import { errorResponse } from "@/lib/http/errors";
+import { apiRoute, queryOf } from "@/lib/http/api-route";
 
-export async function GET(request: Request): Promise<Response> {
-  try {
-    const actor = await authenticateApiKey(request);
-    const query = Object.fromEntries(new URL(request.url).searchParams);
-    return Response.json(await searchRecipes(actor, query));
-  } catch (error) {
-    return errorResponse(error);
-  }
-}
+export const GET = apiRoute("GET /api/v1/recipes", async (actor, request) =>
+  Response.json(await searchRecipes(actor, queryOf(request))),
+);

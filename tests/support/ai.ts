@@ -51,23 +51,27 @@ export class TestAi {
   #authorizationUrl: URL | undefined;
   #client: Client | undefined;
 
-  readonly #provider: OAuthClientProvider = {
-    redirectUrl: CALLBACK,
-    clientMetadata: {
-      client_name: AI_NAME,
-      redirect_uris: [CALLBACK],
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-      token_endpoint_auth_method: "none",
-    },
-    clientInformation: () => this.#registered,
-    saveClientInformation: (information) => void (this.#registered = information),
-    tokens: () => this.#tokens,
-    saveTokens: (tokens) => void (this.#tokens = tokens),
-    redirectToAuthorization: (url) => void (this.#authorizationUrl = url),
-    saveCodeVerifier: (verifier) => void (this.#verifier = verifier),
-    codeVerifier: () => this.#verifier,
-  };
+  readonly #provider: OAuthClientProvider;
+
+  constructor(callback: string = CALLBACK) {
+    this.#provider = {
+      redirectUrl: callback,
+      clientMetadata: {
+        client_name: AI_NAME,
+        redirect_uris: [callback],
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+      },
+      clientInformation: () => this.#registered,
+      saveClientInformation: (information) => void (this.#registered = information),
+      tokens: () => this.#tokens,
+      saveTokens: (tokens) => void (this.#tokens = tokens),
+      redirectToAuthorization: (url) => void (this.#authorizationUrl = url),
+      saveCodeVerifier: (verifier) => void (this.#verifier = verifier),
+      codeVerifier: () => this.#verifier,
+    };
+  }
 
   get accessToken(): string {
     if (!this.#tokens) throw new Error("まだつながっていません");
@@ -102,6 +106,12 @@ export class TestAi {
   callTool(name: string, args: Record<string, unknown>) {
     if (!this.#client) throw new Error("まだつながっていません");
     return this.#client.callTool({ name, arguments: args });
+  }
+
+  /** 受け取ったトークンを忘れる。登録した名前と番号は残る。 */
+  async forgetTokens(): Promise<void> {
+    await this.#client?.close();
+    this.#tokens = undefined;
   }
 
   listTools() {

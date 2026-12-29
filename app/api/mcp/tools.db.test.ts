@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { connect } from "@/lib/db/connect";
 import { adminDb } from "@/tests/support/admin-db";
 import { approveAs, TestAi } from "@/tests/support/ai";
 import { proposalsOf, TestFamilies, type Role } from "@/tests/support/family";
@@ -76,10 +77,10 @@ describe("献立を読む", () => {
     expect(text).not.toContain("あとの家族の料理");
   });
 
-  it("まだ家族に入っていない人なら、何をすればよいか知らせる", async () => {
+  it("まだ家族に入っていない人なら、その理由を知らせる", async () => {
     const { isError, text } = await call("get_meal_plan", { from: "2026-12-28", to: "2026-12-28" });
     expect(isError).toBe(true);
-    expect(text).toContain("家族を作ってください");
+    expect(text).toContain("まだ家族に入っていません");
   });
 });
 
@@ -119,6 +120,50 @@ describe("献立を提案する", () => {
     expect(first).toMatchObject({ isError: false, data: { proposal: { status: "pending" } } });
     expect(second).toEqual(first);
     expect(await proposalsOf(householdId)).toHaveLength(1);
+  });
+});
+
+describe("つながらない相手や、続かない接続", () => {
+  it("DB につながらなければ、少し待つように知らせる", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("kondateDb", connect("postgres://app:himitsu@127.0.0.1:1/postgres"));
+    const { isError, text } = await call("search_recipes", {});
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    expect(isError).toBe(true);
+    expect(text).toContain("少し待ってから");
+    expect(text).not.toContain("himitsu");
+  });
+
+  it("変更の通知を待つ接続は、開いたままにせず断る", async () => {
+    const version = "2026-07-28";
+    const response = await POST(
+      new Request(MCP_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${ai.accessToken}`,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          "Mcp-Method": "subscriptions/listen",
+          "Mcp-Protocol-Version": version,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "subscriptions/listen",
+          params: {
+            notifications: { toolsListChanged: true },
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": version,
+              "io.modelcontextprotocol/clientInfo": { name: "test-ai", version: "1.0.0" },
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        }),
+      }),
+    );
+    expect(response.headers.get("Content-Type")).toContain("application/json");
+    expect(await response.text()).toContain("Subscription limit reached");
   });
 });
 

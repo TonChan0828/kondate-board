@@ -20,7 +20,7 @@ export function registerTools(server: McpServer): void {
       outputSchema: mealPlan,
       annotations: { readOnlyHint: true },
     },
-    (input, context) => respond(context, (actor) => getMealPlan(actor, input)),
+    (input, context) => respond("get_meal_plan", context, (actor) => getMealPlan(actor, input)),
   );
 
   server.registerTool(
@@ -33,7 +33,7 @@ export function registerTools(server: McpServer): void {
       outputSchema: recipeList,
       annotations: { readOnlyHint: true },
     },
-    (input, context) => respond(context, (actor) => searchRecipes(actor, input)),
+    (input, context) => respond("search_recipes", context, (actor) => searchRecipes(actor, input)),
   );
 
   server.registerTool(
@@ -47,7 +47,7 @@ export function registerTools(server: McpServer): void {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
     (input, context) =>
-      respond(context, async (actor) => {
+      respond("propose_meal_plan", context, async (actor) => {
         const { proposal } = await proposeMealPlan(actor, input);
         return { proposal };
       }),
@@ -55,6 +55,7 @@ export function registerTools(server: McpServer): void {
 }
 
 async function respond(
+  tool: string,
   context: ToolContext,
   run: (actor: ExternalActor) => Promise<Record<string, unknown>>,
 ): Promise<CallToolResult> {
@@ -62,7 +63,7 @@ async function respond(
     const result = await run(await actorOf(context));
     return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
   } catch (error) {
-    const { status, ...body } = toPublicError(error);
+    const { status, ...body } = toPublicError(error, `mcp: ${tool}`);
     return {
       isError: true,
       content: [{ type: "text", text: JSON.stringify({ error: body }) }],

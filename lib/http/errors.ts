@@ -1,4 +1,5 @@
 import { AppError, type Issue } from "@/core/errors";
+import { logFailure } from "@/lib/log";
 
 export type PublicError = {
   status: number;
@@ -12,9 +13,10 @@ const APP_ERROR_STATUS = { unauthenticated: 401, forbidden: 403, invalid: 422 } 
 const INSUFFICIENT_PRIVILEGE = "42501";
 
 const CONNECTION_FAILURE =
-  /^(ECONN\w+|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EPIPE|CONNECT\w+|QUERY_TIMEOUT|08\w{3}|53300|57P0\d)$/;
+  /^(ECONN\w+|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|EAI_AGAIN|ETIMEDOUT|EPIPE|CONNECT\w+|QUERY_TIMEOUT|08\w{3}|53300|57P0\d)$/;
 
-export function toPublicError(error: unknown): PublicError {
+/** where は、どの入口で起きたか。ログだけに使う。 */
+export function toPublicError(error: unknown, where: string): PublicError {
   if (error instanceof AppError) {
     const { code, message, issues } = error;
     return { status: APP_ERROR_STATUS[code], code, message, ...(issues && { issues }) };
@@ -22,12 +24,12 @@ export function toPublicError(error: unknown): PublicError {
 
   const code = errorCode(error);
   if (code === INSUFFICIENT_PRIVILEGE) {
+    // ふだんは RLS による正しい拒否。権限の付け忘れでも同じ番号になるので、記録は残す
+    logFailure(where, error, "warn");
     return { status: 403, code: "forbidden", message: "この操作は許可されていません。" };
   }
 
-  // error をそのまま出さない。接続文字列や、送られてきた内容が含まれることがある。
-  console.error("request failed", { name: errorName(error), code });
-
+  logFailure(where, error);
   if (code && CONNECTION_FAILURE.test(code)) {
     return {
       status: 503,
@@ -38,8 +40,8 @@ export function toPublicError(error: unknown): PublicError {
   return { status: 500, code: "internal", message: "処理に失敗しました。" };
 }
 
-export function errorResponse(error: unknown): Response {
-  const { status, ...body } = toPublicError(error);
+export function errorResponse(error: unknown, where: string): Response {
+  const { status, ...body } = toPublicError(error, where);
   return Response.json(
     { error: body },
     { status, headers: status === 401 ? { "WWW-Authenticate": "Bearer" } : undefined },
@@ -49,8 +51,4 @@ export function errorResponse(error: unknown): Response {
 function errorCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
   return typeof error.code === "string" ? error.code : undefined;
-}
-
-function errorName(error: unknown): string {
-  return error instanceof Error ? error.name : typeof error;
 }

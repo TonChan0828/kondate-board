@@ -21,11 +21,13 @@ describe("DB につながらないとき", () => {
 
   it("どの入口も 503 を返し、接続先やキーを相手にもログにも出さない", async () => {
     const { GET } = await import("./meal-plan/route");
+    const { GET: searchRecipes } = await import("./recipes/route");
     const { POST } = await import("./meal-proposals/route");
     const key = generateApiKey();
     const headers = { Authorization: `Bearer ${key}` };
     const responses = await Promise.all([
       GET(new Request("http://localhost/?from=2026-12-28&to=2026-12-28", { headers })),
+      searchRecipes(new Request("http://localhost/?q=a", { headers })),
       POST(
         new Request("http://localhost/", {
           method: "POST",
