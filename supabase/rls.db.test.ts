@@ -105,6 +105,36 @@ describe("献立を読む", () => {
   });
 });
 
+describe("レシピを読む", () => {
+  it.each<[Who, string[]]>([
+    ["管理者", ["うちのカレー"]],
+    ["編集者", ["うちのカレー"]],
+    ["見るだけの人", ["うちのカレー"]],
+    ["管理者がつないだMCP", ["うちのカレー"]],
+    ["管理者のAPIキー", ["うちのカレー"]],
+    ["部外者", ["隣のカレー"]],
+  ])("%s には、自分の家族のレシピだけが見える", async (who, expected) => {
+    const rows = await as(who, (tx) => tx`select title from public.recipes`);
+    expect(rows.map(({ title }) => title)).toEqual(expected);
+  });
+});
+
+describe("家族と、入っている人を読む", () => {
+  it.each<[Who, number]>([
+    ["管理者", 3],
+    ["見るだけの人", 3],
+    ["管理者がつないだMCP", 3],
+    ["管理者のAPIキー", 3],
+    ["部外者", 1],
+  ])("%s には、自分の家族だけが見える", async (who, members) => {
+    const expected = who === "部外者" ? theirs : ours;
+    const households = await as(who, (tx) => tx`select id from public.households`);
+    expect(households.map(({ id }) => id)).toEqual([expected]);
+    const rows = await as(who, (tx) => tx`select household_id from public.household_members`);
+    expect(rows.map(({ household_id }) => household_id)).toEqual(Array(members).fill(expected));
+  });
+});
+
 describe("献立を書く", () => {
   it.each<[Who, string]>([
     ["管理者", "できた"],
@@ -216,6 +246,21 @@ describe("家族を2つ持つ人", () => {
     expect(await names({ kind: "human", userId })).toEqual(["うちのカレー", "隣のカレー"]);
     const key = { ...(actors["管理者のAPIキー"] as ExternalActor), userId, householdId: theirs };
     expect(await names(key)).toEqual(["隣のカレー"]);
+  });
+});
+
+describe("あとから足す関数", () => {
+  it("許可を書き忘れても、Supabase の公開 API からは実行できない", async () => {
+    const undo = new Error("元に戻す");
+    const check = adminDb.begin(async (tx) => {
+      await tx`create function public.added_later() returns int language sql as 'select 1'`;
+      const rows = await tx`
+        select role from unnest(array['anon', 'authenticated']) as role
+        where has_function_privilege(role, 'public.added_later()', 'execute')`;
+      expect(rows).toEqual([]);
+      throw undo;
+    });
+    await expect(check).rejects.toBe(undo);
   });
 });
 
