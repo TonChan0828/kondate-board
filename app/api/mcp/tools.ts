@@ -3,6 +3,7 @@ import type { ExternalActor } from "@/core/actor";
 import { AppError } from "@/core/errors";
 import { getMealPlan, mealPlan, mealPlanQuery } from "@/core/meal-plan";
 import { proposalInput, proposalResult, proposeMealPlan } from "@/core/proposals";
+import { recipeList, recipeQuery, searchRecipes } from "@/core/recipes";
 import { resolveAiActor } from "@/lib/auth/ai-actor";
 import { toPublicError } from "@/lib/http/errors";
 
@@ -20,6 +21,19 @@ export function registerTools(server: McpServer): void {
       annotations: { readOnlyHint: true },
     },
     (input, context) => respond(context, (actor) => getMealPlan(actor, input)),
+  );
+
+  server.registerTool(
+    "search_recipes",
+    {
+      title: "レシピを探す",
+      description:
+        "登録済みのレシピを料理名で探す。献立を提案するときは、ここで見つけたレシピを優先して使う。",
+      inputSchema: recipeQuery,
+      outputSchema: recipeList,
+      annotations: { readOnlyHint: true },
+    },
+    (input, context) => respond(context, (actor) => searchRecipes(actor, input)),
   );
 
   server.registerTool(

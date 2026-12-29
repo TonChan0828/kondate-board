@@ -52,7 +52,7 @@ describe("AI に見せる操作", () => {
     const { tools } = await ai.listTools();
     expect(
       Object.fromEntries(tools.map(({ name, annotations }) => [name, annotations?.readOnlyHint])),
-    ).toEqual({ get_meal_plan: true, propose_meal_plan: false });
+    ).toEqual({ get_meal_plan: true, search_recipes: true, propose_meal_plan: false });
   });
 });
 
@@ -80,6 +80,17 @@ describe("献立を読む", () => {
     const { isError, text } = await call("get_meal_plan", { from: "2026-12-28", to: "2026-12-28" });
     expect(isError).toBe(true);
     expect(text).toContain("家族を作ってください");
+  });
+});
+
+describe("レシピを探す", () => {
+  it("本人の家族のレシピだけを返す", async () => {
+    const [householdId, neighbor] = [await joinFamily("viewer"), await families.createFamily()];
+    const id = await families.addRecipe(householdId, "キーマカレー");
+    await families.addRecipe(neighbor.householdId, "隣のカレー");
+    const { isError, data } = await call("search_recipes", { q: "カレー" });
+    expect(isError).toBe(false);
+    expect(data).toMatchObject({ recipes: [{ id, title: "キーマカレー" }], has_more: false });
   });
 });
 

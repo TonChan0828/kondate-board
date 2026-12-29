@@ -35,6 +35,6 @@ export function text(max: number) {
 }
 
 /** PostgreSQL の text と jsonb は、NUL 文字と、対にならないサロゲートを保存できない。 */
-function isStorable(value: string): boolean {
+export function isStorable(value: string): boolean {
   return value.isWellFormed() && !value.includes("\0");
 }
