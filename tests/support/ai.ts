@@ -51,10 +51,14 @@ export class TestAi {
     return this.#registered.client_id;
   }
 
-  async connect(mcpUrl: string, user: SupabaseClient): Promise<void> {
-    const first = new StreamableHTTPClientTransport(new URL(mcpUrl), {
-      authProvider: this.#provider,
-    });
+  /** viaFetch を渡すと、サーバーを起動せずに入口の処理を直接呼べる。 */
+  async connect(mcpUrl: string, user: SupabaseClient, viaFetch?: typeof fetch): Promise<void> {
+    const transport = () =>
+      new StreamableHTTPClientTransport(new URL(mcpUrl), {
+        authProvider: this.#provider,
+        fetch: viaFetch,
+      });
+    const first = transport();
     try {
       await new Client({ name: "test-ai", version: "1.0.0" }).connect(first);
       throw new Error("ログインしていないのに、つながりました");
@@ -64,9 +68,7 @@ export class TestAi {
     await first.finishAuth(await this.#approve(user));
 
     this.#client = new Client({ name: "test-ai", version: "1.0.0" });
-    await this.#client.connect(
-      new StreamableHTTPClientTransport(new URL(mcpUrl), { authProvider: this.#provider }),
-    );
+    await this.#client.connect(transport());
   }
 
   async #approve(user: SupabaseClient): Promise<string> {
@@ -89,6 +91,11 @@ export class TestAi {
   callTool(name: string, args: Record<string, unknown>) {
     if (!this.#client) throw new Error("まだつながっていません");
     return this.#client.callTool({ name, arguments: args });
+  }
+
+  listTools() {
+    if (!this.#client) throw new Error("まだつながっていません");
+    return this.#client.listTools();
   }
 
   async close(): Promise<void> {
