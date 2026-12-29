@@ -1,67 +1,102 @@
 import { z } from "zod";
 import { withActor } from "@/lib/db/with-actor";
 import type { ExternalActor } from "./actor";
+import { AppError } from "./errors";
 import { dishRole, mealType } from "./meal-plan";
-import { isoDate, parseInput } from "./validation";
+import { isoDate, parseInput, text } from "./validation";
 
-const servings = z.int().positive();
+const SMALLINT_MAX = 32_767;
+const count = z.int().positive().max(SMALLINT_MAX);
+const title = text(200);
 
 const newRecipe = z.object({
-  ref: z.string(),
-  title: z.string(),
+  ref: text(50).describe("days の recipe_ref から指すための、この提案の中だけの名前。例: r1"),
+  title,
   dish_role: dishRole,
-  servings,
-  minutes: z.int().positive().optional(),
-  source_url: z.string().optional(),
-  ingredients: z.array(
-    z.object({
-      name: z.string(),
-      quantity: z.number().optional(),
-      unit: z.string().optional(),
-      raw_text: z.string().optional(),
-    }),
-  ),
-  steps: z.array(z.string()),
+  servings: count.describe("この材料で何人分か"),
+  minutes: count.optional().describe("作るのにかかる分"),
+  source_url: z
+    .url({ protocol: /^https?$/, error: "http か https のリンクにしてください" })
+    .max(2000)
+    .optional()
+    .describe("元のレシピのリンク。開けなかったリンクは入れない"),
+  ingredients: z
+    .array(
+      z.object({
+        name: title,
+        quantity: z.number().positive().optional().describe("数えられない量なら省く"),
+        unit: text(20).optional(),
+        raw_text: title.optional().describe("元の書き方。例: 2個（中）"),
+      }),
+    )
+    .max(100),
+  steps: z.array(text(1000)).max(50).describe("自分の言葉で短くまとめた手順"),
 });
 
-const dish = z.object({
-  dish_role: dishRole,
-  recipe_id: z.uuid().optional(),
-  recipe_ref: z.string().optional(),
-  name: z.string().optional(),
-  servings: servings.optional(),
-});
+const dish = z
+  .object({
+    dish_role: dishRole.describe("main は主菜、side は副菜、soup は汁物"),
+    recipe_id: z.uuid().optional().describe("登録済みレシピのID"),
+    recipe_ref: text(50).optional().describe("new_recipes の ref"),
+    name: title.optional().describe("レシピがないときの料理名"),
+    servings: count.optional().describe("全体の servings と違うときだけ書く"),
+  })
+  .refine(
+    ({ recipe_id, recipe_ref, name }) =>
+      [recipe_id, recipe_ref, name].filter((value) => value !== undefined).length === 1,
+    { error: "recipe_id・recipe_ref・name のうち、どれか1つだけを書いてください" },
+  );
 
 const day = z.object({
   date: isoDate,
-  meal_type: mealType.default("dinner"),
-  memo: z.string().optional(),
-  dishes: z.array(dish),
+  meal_type: mealType.default("dinner").describe("省くと夕食"),
+  memo: text(500).optional(),
+  dishes: z.array(dish).min(1, { error: "料理を1品以上入れてください" }).max(20),
 });
 
 export const proposalInput = z.object({
   schema_version: z.literal(1),
-  request_id: z.string(),
-  servings,
-  new_recipes: z.array(newRecipe).default([]),
-  days: z.array(day),
+  request_id: text(100).describe(
+    "提案ごとに変える番号。同じ番号で送り直すと、新しく作らずに前の結果を返す",
+  ),
+  servings: count.describe("基本の人数"),
+  new_recipes: z.array(newRecipe).max(50).default([]).describe("まだ登録されていないレシピ"),
+  days: z
+    .array(day)
+    .min(1, { error: "1日分以上にしてください" })
+    .max(7, { error: "7日分までにしてください" }),
 });
 
-export type Proposal = { id: string; request_id: string; status: "pending"; created_at: Date };
+export type Proposal = { id: string; request_id: string; status: string; created_at: Date };
 
 export async function proposeMealPlan(
   actor: ExternalActor,
   input: unknown,
 ): Promise<{ proposal: Proposal; created: boolean }> {
   const payload = parseInput(proposalInput, input);
-  const [proposal] = await withActor(
-    actor,
-    (tx) => tx<Proposal[]>`
+  return withActor(actor, async (tx) => {
+    // 先に探してから追加すると、同時に届いた2つがどちらも「まだない」と判断してしまう
+    const [added] = await tx<Proposal[]>`
       insert into public.meal_proposals
         (household_id, source, created_by, client_id, request_id, schema_version, payload)
       values (${actor.householdId}, ${actor.source}, ${actor.userId}, ${actor.clientId},
         ${payload.request_id}, ${payload.schema_version}, ${tx.json(payload)})
-      returning id, request_id, status, created_at`,
-  );
-  return { proposal: proposal!, created: true };
+      on conflict (household_id, created_by, client_id, request_id) do nothing
+      returning id, request_id, status, created_at`;
+    if (added) return { proposal: added, created: true };
+
+    const [previous] = await tx<(Proposal & { is_same: boolean })[]>`
+      select id, request_id, status, created_at, payload = ${tx.json(payload)} as is_same
+      from public.meal_proposals
+      where household_id = ${actor.householdId} and created_by = ${actor.userId}
+        and client_id = ${actor.clientId} and request_id = ${payload.request_id}`;
+    if (!previous) throw new Error("the conflicting proposal is not readable");
+    const { is_same, ...proposal } = previous;
+    if (!is_same) {
+      throw new AppError("invalid", "この番号は、別の内容の提案で使われています。", [
+        { path: "request_id", message: "別の番号に変えて送り直してください" },
+      ]);
+    }
+    return { proposal, created: false };
+  });
 }

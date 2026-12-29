@@ -23,3 +23,18 @@ export const isoDate = z.iso.date({
   // 続けて期間を計算すると、存在しない日が実行場所の時差で別の日に読み替えられる
   abort: true,
 });
+
+/** 前後の空白を除いた、1文字以上の文字列。 */
+export function text(max: number) {
+  return z
+    .string()
+    .trim()
+    .min(1, { error: "空にはできません" })
+    .max(max, { error: `${max}文字までにしてください` })
+    .refine(isStorable, { error: "保存できない文字が含まれています" });
+}
+
+/** PostgreSQL の text と jsonb は、NUL 文字と、対にならないサロゲートを保存できない。 */
+function isStorable(value: string): boolean {
+  return value.isWellFormed() && !value.includes("\0");
+}
