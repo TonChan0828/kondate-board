@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { adminDb } from "@/tests/support/admin-db";
-import { TestAi } from "@/tests/support/ai";
+import { approveAs, TestAi } from "@/tests/support/ai";
 import { proposalsOf, TestFamilies, type Role } from "@/tests/support/family";
 import type { LoginUser } from "@/tests/support/login";
 import { proposalInput } from "@/tests/support/proposal";
@@ -42,7 +42,7 @@ async function call(tool: string, args: Record<string, unknown>) {
 beforeEach(async () => {
   user = await families.createLoginUser();
   ai = new TestAi();
-  await ai.connect(MCP_URL, user.session, callRoute);
+  await ai.connect(MCP_URL, approveAs(user.session), callRoute);
 });
 afterEach(() => ai.close());
 afterAll(() => families.removeAll());

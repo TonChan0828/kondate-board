@@ -1,7 +1,7 @@
 import type { APIResponse } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createBdd, test as base } from "playwright-bdd";
-import { TestAi } from "@/tests/support/ai";
+import { approveAs, TestAi } from "@/tests/support/ai";
 import { mealsOf, TestFamilies } from "@/tests/support/family";
 
 /** 1つのシナリオの中で、ステップどうしが受け渡す内容。 */
@@ -43,7 +43,7 @@ export const test = base.extend<Fixtures>({
   /** 翔の承認を得てつながった AI。 */
   ai: async ({ baseURL, family }, provide) => {
     const ai = new TestAi();
-    await ai.connect(`${baseURL}/api/mcp`, family.session);
+    await ai.connect(`${baseURL}/api/mcp`, approveAs(family.session));
     await provide(ai);
     await ai.close();
   },

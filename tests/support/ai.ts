@@ -7,10 +7,38 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminDb } from "./admin-db";
 
-const CALLBACK = "https://ai.example.test/callback";
+export const AI_NAME = "テスト用のAI";
+export const CALLBACK = "https://ai.example.test/callback";
 
 type Registered = NonNullable<Awaited<ReturnType<OAuthClientProvider["clientInformation"]>>>;
 type Tokens = NonNullable<Awaited<ReturnType<OAuthClientProvider["tokens"]>>>;
+
+/** AI が示したログイン先で本人が許可し、AI に渡る認可コードを返す。 */
+type Approve = (authorizationUrl: URL) => Promise<string>;
+
+/** 画面を通さずに、本人として許可する。 */
+export function approveAs(user: SupabaseClient): Approve {
+  return async (authorizationUrl) => {
+    const response = await fetch(authorizationUrl, { redirect: "manual" });
+    const consent = new URL(response.headers.get("location") ?? "", authorizationUrl);
+    const authorizationId = consent.searchParams.get("authorization_id");
+    if (!authorizationId) throw new Error(`許可画面に進めません: ${response.status} ${consent}`);
+
+    // 本物の許可画面と同じく、内容を取り出してから承認する
+    await user.auth.oauth.getAuthorizationDetails(authorizationId);
+    const { data, error } = await user.auth.oauth.approveAuthorization(authorizationId, {
+      skipBrowserRedirect: true,
+    });
+    if (error) throw error;
+    return codeIn(data.redirect_url);
+  };
+}
+
+export function codeIn(redirectUrl: string): string {
+  const code = new URL(redirectUrl).searchParams.get("code");
+  if (!code) throw new Error("承認しましたが、認可コードがありません");
+  return code;
+}
 
 /**
  * 本物の AI の代わり。MCP の URL だけを知っている状態から、ログイン先の探索、自動登録、
@@ -26,7 +54,7 @@ export class TestAi {
   readonly #provider: OAuthClientProvider = {
     redirectUrl: CALLBACK,
     clientMetadata: {
-      client_name: "テスト用のAI",
+      client_name: AI_NAME,
       redirect_uris: [CALLBACK],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
@@ -52,7 +80,7 @@ export class TestAi {
   }
 
   /** viaFetch を渡すと、サーバーを起動せずに入口の処理を直接呼べる。 */
-  async connect(mcpUrl: string, user: SupabaseClient, viaFetch?: typeof fetch): Promise<void> {
+  async connect(mcpUrl: string, approve: Approve, viaFetch?: typeof fetch): Promise<void> {
     const transport = () =>
       new StreamableHTTPClientTransport(new URL(mcpUrl), {
         authProvider: this.#provider,
@@ -65,27 +93,10 @@ export class TestAi {
     } catch (error) {
       if (!(error instanceof UnauthorizedError)) throw error;
     }
-    await first.finishAuth(await this.#approve(user));
+    await first.finishAuth(await approve(this.#authorizationUrl!));
 
     this.#client = new Client({ name: "test-ai", version: "1.0.0" });
     await this.#client.connect(transport());
-  }
-
-  async #approve(user: SupabaseClient): Promise<string> {
-    const response = await fetch(this.#authorizationUrl!, { redirect: "manual" });
-    const consent = new URL(response.headers.get("location") ?? "", this.#authorizationUrl);
-    const authorizationId = consent.searchParams.get("authorization_id");
-    if (!authorizationId) throw new Error(`許可画面に進めません: ${response.status} ${consent}`);
-
-    // 本物の許可画面と同じく、内容を取り出してから承認する
-    await user.auth.oauth.getAuthorizationDetails(authorizationId);
-    const { data, error } = await user.auth.oauth.approveAuthorization(authorizationId, {
-      skipBrowserRedirect: true,
-    });
-    if (error) throw error;
-    const code = new URL(data.redirect_url).searchParams.get("code");
-    if (!code) throw new Error("承認しましたが、認可コードがありません");
-    return code;
   }
 
   callTool(name: string, args: Record<string, unknown>) {

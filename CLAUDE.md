@@ -50,10 +50,11 @@ Next.js（Vercel）と Supabase を使う。
 ```bash
 npm run db:start    # ローカルの Supabase を起動（Docker が必要。ポートは544xx）
 npm run env:local   # ローカル用の .env.local を作る
+npm run key:issue   # APIキーを発行する（ADMIN_DATABASE_URL に接続先を渡す）
 npm run dev         # http://127.0.0.1:3210
 npm run check       # 整形、型、lint、単体テスト、ビルド
 npm run test:db     # ローカルの Supabase を使うテスト（*.db.test.ts）
-npm run bdd         # 今の段階までの全シナリオ。--project=api や --grep @phase0 で絞れる
+npm run bdd         # 今の段階までの全シナリオと画面のテスト。--project=api や --grep @phase0 で絞れる
 npm run bdd:todo    # 全段階のうち、未実装のシナリオを「スキップ」として一覧にする
 ```
 
@@ -68,4 +69,6 @@ npm run bdd:todo    # 全段階のうち、未実装のシナリオを「スキ�
 | `lib/db/` | DB 接続。読み書きは必ず `withActor` を通し、RLS を効かせる |
 | `lib/auth/` | API キー、OAuth トークン、ログインの検証 |
 | `bdd/` | シナリオのステップ。`@domain`・`@db`・`@api`・`@ui` ごとに分ける |
+| `tests/` | テストの準備（`support/`）と、シナリオにない画面のテスト（`pages/`） |
+| `supabase/migrations/` | テーブルと RLS。反映済みのファイルは書き換えず、新しいファイルを足す |
 | `docs/design/` | 段階ごとの設計書 |

@@ -25,13 +25,27 @@ function bddProject(layer: "domain" | "db" | "api" | "ui") {
 
 export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
+  fullyParallel: true,
+  workers: 4,
+  timeout: 20_000,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
-  use: { baseURL: origin, locale: "ja-JP", timezoneId: "Asia/Tokyo", trace: "retain-on-failure" },
+  use: {
+    baseURL: origin,
+    actionTimeout: 5_000,
+    navigationTimeout: 10_000,
+    locale: "ja-JP",
+    timezoneId: "Asia/Tokyo",
+    trace: "retain-on-failure",
+  },
   projects: [
     bddProject("domain"),
     bddProject("db"),
     bddProject("api"),
     { ...bddProject("ui"), use: devices["Desktop Chrome"] },
+    // シナリオにはない、ログインと許可の画面
+    ...(listTodo
+      ? []
+      : [{ name: "pages", testDir: "tests/pages", use: devices["Desktop Chrome"] }]),
   ],
   webServer: listTodo
     ? undefined

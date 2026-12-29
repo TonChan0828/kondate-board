@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export type LoginUser = { userId: string; session: SupabaseClient };
@@ -16,4 +17,24 @@ export async function signUp(): Promise<LoginUser> {
   });
   if (error || !data.user) throw new Error(`テスト利用者を作れません: ${error?.message}`);
   return { userId: data.user.id, session };
+}
+
+/** ブラウザでログインしたときに残る Cookie。Google の画面は自動テストで通れないため、直接作る。 */
+export async function sessionCookies(
+  session: SupabaseClient,
+): Promise<{ name: string; value: string }[]> {
+  const cookies = new Map<string, string>();
+  const browser = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll: () => [],
+        setAll: (all) => all.forEach(({ name, value }) => cookies.set(name, value)),
+      },
+    },
+  );
+  const { data } = await session.auth.getSession();
+  await browser.auth.setSession(data.session!);
+  return [...cookies].map(([name, value]) => ({ name, value }));
 }

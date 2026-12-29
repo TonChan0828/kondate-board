@@ -52,8 +52,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit
-      - name: Start local Supabase
-        run: npx supabase start --exclude realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Start local Supabase and install the browser
+        run: |
+          npx supabase start --exclude realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor &
+          supabase=$!
+          npx playwright install --with-deps chromium
+          wait "$supabase"
       - run: npm run env:local
       - run: npm run build
       - run: npm run test:db
