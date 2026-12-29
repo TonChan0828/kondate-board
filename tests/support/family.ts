@@ -79,3 +79,9 @@ export function mealsOf(householdId: string) {
     select id, date::text, meal_type, dish_role, position, dish_name, servings
     from public.meal_entries where household_id = ${householdId} order by id`;
 }
+
+export function proposalsOf(householdId: string) {
+  return adminDb`
+    select id, source, status, created_by, client_id, request_id, schema_version, payload
+    from public.meal_proposals where household_id = ${householdId} order by created_at, id`;
+}
