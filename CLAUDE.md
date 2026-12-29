@@ -72,3 +72,4 @@ npm run bdd:todo    # 全段階のうち、未実装のシナリオを「スキ�
 | `tests/` | テストの準備（`support/`）と、シナリオにない画面のテスト（`pages/`） |
 | `supabase/migrations/` | テーブルと RLS。反映済みのファイルは書き換えず、新しいファイルを足す |
 | `docs/design/` | 段階ごとの設計書 |
+| `docs/deploy.md` | 公開の手順。キーの発行と無効化もここに書く |

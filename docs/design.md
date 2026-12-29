@@ -183,16 +183,12 @@ create table meal_entries (
 
 ```sql
 create policy "人だけが献立を書ける" on meal_entries
-for all to authenticated
-using (
-  private.can_edit(household_id)
-  and (auth.jwt() ->> 'client_id') is null
-)
-with check (
-  private.can_edit(household_id)
-  and (auth.jwt() ->> 'client_id') is null
-);
+for all to kondate_user
+using (private.can_edit(household_id) and private.client_id() is null)
+with check (private.can_edit(household_id) and private.client_id() is null);
 ```
+
+`kondate_user`は、アプリが読み書きのときに切り替わるDBのロールです。SupabaseのData APIが使う`authenticated`には、テーブルの権限を与えません。
 
 読み取りには、`private.can_view_menu(household_id)`を使う別のポリシーを置きます。これらの補助関数は`SECURITY DEFINER`とし、APIに公開しない`private`スキーマに置きます。
 
