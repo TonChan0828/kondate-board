@@ -48,6 +48,15 @@ describe("AI に渡す API の仕様書", () => {
     });
   });
 
+  it("1品には、3つの書き方のうち1つだけを使うことが載っている", () => {
+    const { schema } =
+      document.paths["/meal-proposals"].post.requestBody.content["application/json"];
+    expect(schema).toHaveProperty(
+      "properties.days.items.properties.dishes.items.oneOf",
+      ["recipe_id", "recipe_ref", "name"].map((field) => ({ required: [field] })),
+    );
+  });
+
   it("成功したときの形と、起こりうる失敗が、すべての操作に載っている", () => {
     const responses = Object.values(document.paths).flatMap((methods) =>
       Object.values(methods).map((operation) => Object.keys(operation.responses)),

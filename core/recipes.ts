@@ -2,7 +2,7 @@ import { z } from "zod";
 import { withActor } from "@/lib/db/with-actor";
 import type { ExternalActor } from "./actor";
 import { dishRole } from "./meal-plan";
-import { isStorable, parseInput } from "./validation";
+import { isStorable, parseInput, STORABLE_ERROR } from "./validation";
 
 const LIMIT = 50;
 
@@ -11,7 +11,7 @@ export const recipeQuery = z.object({
     .string()
     .trim()
     .max(100, { error: "100文字までにしてください" })
-    .refine(isStorable, { error: "使えない文字が含まれています" })
+    .refine(isStorable, STORABLE_ERROR)
     .default("")
     .describe("料理名に含まれる言葉。省くと、登録済みのレシピを名前の順に返す"),
 });

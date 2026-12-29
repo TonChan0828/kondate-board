@@ -101,6 +101,17 @@ describe("項目ごとの誤り", () => {
     ],
     ["リンクでない文字", withRecipe({ source_url: "レシピ本" }), "new_recipes.0.source_url"],
     [
+      "DBに保存できない文字を含むリンク",
+      withRecipe({ source_url: "https://example.com/\u0000" }),
+      "new_recipes.0.source_url",
+    ],
+    [
+      "壊れた絵文字を含むリンク",
+      withRecipe({ source_url: "https://example.com/\ud83c" }),
+      "new_recipes.0.source_url",
+    ],
+    ["西暦0年", valid({ days: [{ ...days(1)[0], date: "0000-01-01" }] }), "days.0.date"],
+    [
       "DBに保存できない文字",
       withDish({ dish_role: "main", name: "カ\u0000レー" }),
       "days.0.dishes.0.name",

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { generateApiKey } from "@/lib/auth/api-key";
 import { adminDb } from "@/tests/support/admin-db";
 import { TestFamilies } from "@/tests/support/family";
@@ -100,11 +100,30 @@ describe("キーで自分の家族の献立を読む", () => {
   });
 });
 
+describe("実行する場所の時差", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["Pacific/Kiritimati", -14 * 60],
+    ["Pacific/Pago_Pago", 11 * 60],
+  ])("%s で動かしても、日付も期間の数え方もずれない", async (timeZone, offset) => {
+    vi.stubEnv("TZ", timeZone);
+    expect(new Date(2026, 11, 28).getTimezoneOffset()).toBe(offset);
+
+    const { days } = await (await read("2026-12-28", "2026-12-28")).json();
+    expect(days.map(({ date }: { date: string }) => date)).toEqual(["2026-12-28"]);
+    expect((await read("2026-12-01", "2026-12-31")).status).toBe(200);
+    expect((await read("2026-12-01", "2027-01-01")).status).toBe(422);
+    expect((await read("2026-02-30", "2026-03-01")).status).toBe(422);
+  });
+});
+
 describe("期間の指定を確かめる", () => {
   it.each([
     ["1日だけ", "2026-12-28", "2026-12-28"],
     ["31日ちょうど", "2026-12-01", "2026-12-31"],
     ["うるう日", "2028-02-29", "2028-02-29"],
+    ["DB で扱える最初の日", "0001-01-01", "0001-01-01"],
   ])("%s は読める", async (_, from, to) => {
     expect((await read(from, to)).status).toBe(200);
   });
@@ -113,6 +132,7 @@ describe("期間の指定を確かめる", () => {
     ["32日", "2026-12-01", "2027-01-01", "to"],
     ["終わりが始まりより前", "2026-12-28", "2026-12-27", "to"],
     ["存在しない日", "2026-02-30", "2026-03-01", "from"],
+    ["DB で扱えない西暦0年", "0000-12-31", "0001-01-01", "from"],
     ["桁をそろえていない日付", "2026-2-3", "2026-02-03", "from"],
     ["始まりがない", null, "2026-12-28", "from"],
     ["終わりがない", "2026-12-28", null, "to"],

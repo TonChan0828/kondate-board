@@ -3,7 +3,7 @@ import { withActor } from "@/lib/db/with-actor";
 import type { ExternalActor } from "./actor";
 import { AppError } from "./errors";
 import { dishRole, mealType } from "./meal-plan";
-import { isoDate, parseInput, text } from "./validation";
+import { isoDate, isStorable, parseInput, STORABLE_ERROR, text } from "./validation";
 
 const SMALLINT_MAX = 32_767;
 const count = z.int().positive().max(SMALLINT_MAX);
@@ -18,6 +18,7 @@ const newRecipe = z.object({
   source_url: z
     .url({ protocol: /^https?$/, error: "http か https のリンクにしてください" })
     .max(2000)
+    .refine(isStorable, STORABLE_ERROR)
     .optional()
     .describe("元のレシピのリンク。開けなかったリンクは入れない"),
   ingredients: z
@@ -33,6 +34,9 @@ const newRecipe = z.object({
   steps: z.array(text(1000)).max(50).describe("自分の言葉で短くまとめた手順"),
 });
 
+/** 1品の書き方。このうち1つだけを使う。 */
+const REFERENCES = ["recipe_id", "recipe_ref", "name"] as const;
+
 const dish = z
   .object({
     dish_role: dishRole.describe("main は主菜、side は副菜、soup は汁物"),
@@ -41,11 +45,11 @@ const dish = z
     name: title.optional().describe("レシピがないときの料理名"),
     servings: count.optional().describe("全体の servings と違うときだけ書く"),
   })
-  .refine(
-    ({ recipe_id, recipe_ref, name }) =>
-      [recipe_id, recipe_ref, name].filter((value) => value !== undefined).length === 1,
-    { error: "recipe_id・recipe_ref・name のうち、どれか1つだけを書いてください" },
-  );
+  .refine((value) => REFERENCES.filter((field) => value[field] !== undefined).length === 1, {
+    error: "recipe_id・recipe_ref・name のうち、どれか1つだけを書いてください",
+  })
+  // refine の条件は、AI に渡す仕様書には出ない
+  .meta({ oneOf: REFERENCES.map((field) => ({ required: [field] })) });
 
 const day = z.object({
   date: isoDate,

@@ -18,11 +18,15 @@ export function parseInput<Schema extends z.ZodType>(
   );
 }
 
-export const isoDate = z.iso.date({
-  error: "日付は 2026-12-28 の形で、実在する日にしてください",
-  // 続けて期間を計算すると、存在しない日が実行場所の時差で別の日に読み替えられる
-  abort: true,
-});
+const DATE_ERROR = "日付は 2026-12-28 の形で、実在する日にしてください";
+
+export const isoDate = z.iso
+  // 誤りが見つかっても続けて期間を計算すると、存在しない日が実行場所の時差で別の日に読み替えられる
+  .date({ error: DATE_ERROR, abort: true })
+  // PostgreSQL の date には西暦0年がない
+  .refine((date) => date >= "0001-01-01", { error: DATE_ERROR, abort: true });
+
+export const STORABLE_ERROR = { error: "保存できない文字が含まれています" };
 
 /** 前後の空白を除いた、1文字以上の文字列。 */
 export function text(max: number) {
@@ -31,7 +35,7 @@ export function text(max: number) {
     .trim()
     .min(1, { error: "空にはできません" })
     .max(max, { error: `${max}文字までにしてください` })
-    .refine(isStorable, { error: "保存できない文字が含まれています" });
+    .refine(isStorable, STORABLE_ERROR);
 }
 
 /** PostgreSQL の text と jsonb は、NUL 文字と、対にならないサロゲートを保存できない。 */
