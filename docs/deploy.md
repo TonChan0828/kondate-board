@@ -22,6 +22,8 @@ npx supabase db push --remote
 `--remote` を忘れると、手元の DB が相手になり、本番には何も反映されないまま「最新です」と表示される。
 表示の `Target:` が、本番のプロジェクトになっていることを確かめる。
 
+`IPv6 is not supported on your current network` と出たら、`--remote` に Session pooler の接続文字列を渡す。末尾に `?sslmode=verify-full&sslrootcert=<証明書の絶対パス>` を付け、相手が本物かを確かめる。パスワードの記号は URL 用に置き換える。
+
 `supabase/seed.sql` はローカル専用で、本番には反映しない。
 
 ## 3. アプリ用ロールのパスワードを決める
@@ -63,7 +65,9 @@ alter role kondate_app login;
 
 ## 5. Vercel に公開する
 
-リージョンは東京（`hnd1`）。環境変数は Production だけに入れる。
+リージョン（東京 `hnd1`）と、`main` だけを公開する設定は `vercel.json` にある。環境変数は Production だけに入れる。
+
+`vercel link` は `.env.local` に行を書き足すので、先に控えを取り、終わったら戻す。
 
 | 名前 | 値 |
 | --- | --- |
