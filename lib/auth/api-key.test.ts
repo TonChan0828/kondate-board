@@ -4,7 +4,7 @@ import { generateApiKey, hashApiKey, readApiKey } from "./api-key";
 const key = `kdt_${"a".repeat(43)}`;
 
 describe("APIキーを読み取る", () => {
-  it.each([`Bearer ${key}`, `bearer ${key}`, `BEARER ${key}`])(
+  it.each([`Bearer ${key}`, `bearer ${key}`, `BEARER ${key}`, `Bearer   ${key}`])(
     "Bearer の後ろのキーを取り出す: %s",
     (header) => {
       expect(readApiKey(header)).toBe(key);
