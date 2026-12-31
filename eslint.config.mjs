@@ -22,5 +22,13 @@ export default defineConfig([
       ],
     },
   },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", ".features-gen/**"]),
+  globalIgnores([
+    ".next/**",
+    "out/**",
+    "build/**",
+    "next-env.d.ts",
+    ".features-gen/**",
+    "playwright-report/**",
+    "test-results/**",
+  ]),
 ]);
