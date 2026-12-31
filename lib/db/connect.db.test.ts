@@ -55,9 +55,29 @@ describe("DB が応答しなくなったとき", () => {
     await sql.end({ timeout: 0 });
   });
 
+  it("接続がすべてふさがっていたら、空くまで待ち続けずに失敗する", async () => {
+    const sql = connect(process.env.DATABASE_URL!, undefined, { max: 1, queue_timeout: 0.2 });
+    let release = () => {};
+    let holding: Promise<unknown> = Promise.resolve();
+    await new Promise<void>((started) => {
+      holding = sql.begin(async () => {
+        started();
+        await new Promise<void>((done) => (release = done));
+      });
+    });
+
+    const waiting = sql.begin((tx) => tx`select 1`);
+    expect(await failure(waiting)).toEqual({ code: "QUEUE_TIMEOUT" });
+    release();
+    await holding;
+    await sql.end();
+  });
+
   it("上限を決めずに接続することはない", async () => {
     const sql = connect(process.env.DATABASE_URL!);
-    const { query_timeout, cancel_timeout } = sql.options;
+    const { query_timeout, cancel_timeout, queue_timeout } = sql.options;
+    expect(queue_timeout).toBeGreaterThan(0);
+    expect(queue_timeout).toBeLessThanOrEqual(5);
     expect(query_timeout).toBeGreaterThan(0);
     // 黙った DB では、時間切れのあと、取り消しの返事を待つ時間も加わる
     expect(query_timeout + cancel_timeout).toBeLessThanOrEqual(10);

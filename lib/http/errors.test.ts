@@ -45,6 +45,7 @@ describe("失敗を相手に返す形へ変える", () => {
     "ENETUNREACH",
     "EHOSTUNREACH",
     "QUERY_TIMEOUT",
+    "QUEUE_TIMEOUT",
     "CONNECT_TIMEOUT",
     "CONNECTION_CLOSED",
     "08006",

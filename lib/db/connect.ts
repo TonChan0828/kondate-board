@@ -17,6 +17,8 @@ export function connect(
     max_pipeline: 1,
     ssl: tlsOptions(new URL(url).hostname, ca),
     connect_timeout: 5,
+    // query_timeout は送ったあとの時間だけを数える。接続の空きを待つ時間は、別に限る
+    queue_timeout: 5,
     // 返事のない DB では、この2つの合計だけ待つ
     query_timeout: 8,
     cancel_timeout: 2,

@@ -13,7 +13,7 @@ const APP_ERROR_STATUS = { unauthenticated: 401, forbidden: 403, invalid: 422 } 
 const INSUFFICIENT_PRIVILEGE = "42501";
 
 const CONNECTION_FAILURE =
-  /^(ECONN\w+|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|EAI_AGAIN|ETIMEDOUT|EPIPE|CONNECT\w+|QUERY_TIMEOUT|08\w{3}|53300|57P0\d)$/;
+  /^(ECONN\w+|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|EAI_AGAIN|ETIMEDOUT|EPIPE|CONNECT\w+|QUERY_TIMEOUT|QUEUE_TIMEOUT|08\w{3}|53300|57P0\d)$/;
 
 /** where は、どの入口で起きたか。ログだけに使う。 */
 export function toPublicError(error: unknown, where: string): PublicError {
