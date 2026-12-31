@@ -20,6 +20,7 @@ export default async function ConsentPage({ searchParams }: Props) {
   if (typeof id !== "string" || !id) return <Unusable />;
 
   const consent = await loadConsent(id);
+  const undelivered = notice === "failed";
   switch (consent.state) {
     case "logged-out": {
       const next = `/oauth/consent?${new URLSearchParams({ authorization_id: id })}`;
@@ -28,7 +29,7 @@ export default async function ConsentPage({ searchParams }: Props) {
     case "approved":
       return redirect(consent.returnUrl);
     case "unusable":
-      return <Unusable />;
+      return <Unusable undelivered={undelivered} />;
     case "untrusted-return":
       return (
         <Notice title="このAIの戻り先には対応していません">
@@ -39,13 +40,13 @@ export default async function ConsentPage({ searchParams }: Props) {
       );
     case "unavailable":
       return (
-        <Notice title="いま確かめられません">
+        <Notice title="いま確かめられません" undelivered={undelivered}>
           少し待ってから、このページを読み込み直してください。
         </Notice>
       );
     case "no-household":
       return (
-        <Notice title="まだ家族に入っていません">
+        <Notice title="まだ家族に入っていません" undelivered={undelivered}>
           家族に入ってから、もう一度、AIの画面から接続をやり直してください。
         </Notice>
       );
@@ -96,11 +97,7 @@ function Question({ id, consent, notice }: QuestionProps) {
       </p>
 
       <form action={answerConsent} className="mt-6 space-y-3">
-        {notice && (
-          <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">
-            {notice}
-          </p>
-        )}
+        {notice && <Alert>{notice}</Alert>}
         <input type="hidden" name="authorization_id" value={id} />
         <input type="hidden" name="shown" value={shownScope(household)} />
         <SubmitButton name="answer" value="approve" className="bg-brand text-white">
@@ -114,19 +111,35 @@ function Question({ id, consent, notice }: QuestionProps) {
   );
 }
 
-function Unusable() {
+function Unusable({ undelivered }: { undelivered?: boolean }) {
   return (
-    <Notice title="この接続の依頼は使えません">
+    <Notice title="この接続の依頼は使えません" undelivered={undelivered}>
       時間が過ぎたか、すでに使われています。もう一度、AIの画面から接続をやり直してください。
     </Notice>
   );
 }
 
-function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+type NoticeProps = { title: string; undelivered?: boolean; children: React.ReactNode };
+
+/** たずねられないときの案内。undelivered は、直前に送った答えの結果がわからないとき。 */
+function Notice({ title, undelivered, children }: NoticeProps) {
   return (
     <Screen title={title}>
+      {undelivered && (
+        <div className="mt-4">
+          <Alert>さきほどの答えは、届かなかったかもしれません。</Alert>
+        </div>
+      )}
       <p className="mt-4 leading-relaxed">{children}</p>
     </Screen>
+  );
+}
+
+function Alert({ children }: { children: React.ReactNode }) {
+  return (
+    <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">
+      {children}
+    </p>
   );
 }
 

@@ -14,7 +14,8 @@ export async function answerConsent(form: FormData): Promise<void> {
   if (approving) {
     // 開いたままの画面から、本人が見た内容と違う許可を出さない。断るほうは、いつでもできる
     const now = await loadConsent(id);
-    if (now.state !== "asking") askAgain(id, "failed");
+    if (now.state === "unavailable") askAgain(id, "failed");
+    if (now.state !== "asking") askAgain(id);
     if (shownScope(now.household) !== form.get("shown")) askAgain(id, "changed");
   }
 
@@ -31,6 +32,7 @@ export async function answerConsent(form: FormData): Promise<void> {
 }
 
 /** 同じ画面に戻す。まだ使える依頼ならもう一度たずね、使えなければその理由が出る。 */
-function askAgain(id: string, notice: ConsentNotice): never {
-  redirect(`/oauth/consent?${new URLSearchParams({ authorization_id: id, notice })}`);
+function askAgain(id: string, notice?: ConsentNotice): never {
+  const query = new URLSearchParams({ authorization_id: id, ...(notice && { notice }) });
+  redirect(`/oauth/consent?${query}`);
 }

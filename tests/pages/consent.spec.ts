@@ -196,13 +196,18 @@ test("答えを送れなかったら、もう一度選べることを知らせ�
   ai,
   baseURL,
 }) => {
-  await logIn(page, families, baseURL!);
+  const { householdId, userId } = await logIn(page, families, baseURL!);
   const connecting = ai.connect(`${baseURL}/api/mcp`, async (authorizationUrl) => {
     await page.goto(authorizationUrl.href);
     await expect(page.getByRole("button", { name: "許可する" })).toBeVisible();
     await page.goto(`${page.url()}&notice=failed`);
     await expect(page.getByRole("alert").filter({ hasText: "送れませんでした" })).toBeVisible();
     await expect(page.getByRole("button", { name: "許可する" })).toBeEnabled();
+
+    await families.leave(householdId, userId);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "まだ家族に入っていません" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "届かなかった" })).toBeVisible();
     throw new Error("ここまで");
   });
   await expect(connecting).rejects.toThrow("ここまで");

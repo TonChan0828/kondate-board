@@ -146,7 +146,7 @@ describe("許可の画面で選んだあと", () => {
 
   it("開いたあとで家族から外れていたら、許可しない", async () => {
     vi.mocked(householdForAi).mockResolvedValue(null);
-    expect(await answer("approve")).toMatch(/^\/oauth\/consent\?authorization_id=abc123/);
+    expect(await answer("approve")).toBe("/oauth/consent?authorization_id=abc123");
     expect(auth.oauth.approveAuthorization).not.toHaveBeenCalled();
   });
 
