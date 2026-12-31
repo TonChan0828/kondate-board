@@ -10,14 +10,17 @@ export async function resolveAiActor(userId: string, clientId: string): Promise<
   return { kind: "external", source: "mcp", userId, clientId, householdId, access: "propose" };
 }
 
-/** AI をつなぐ前に、どの家族が対象になるかを本人に見せるため。 */
-export async function householdForAi(userId: string): Promise<{ name: string } | null> {
+export type AiHousehold = { id: string; name: string; canPropose: boolean };
+
+/** AI をつなぐ前に、対象の家族とできることを本人に見せるため。 */
+export async function householdForAi(userId: string): Promise<AiHousehold | null> {
   const householdId = await resolveHousehold(userId);
   if (!householdId) return null;
   const [household] = await withActor(
     { kind: "human", userId },
-    (tx) => tx<{ name: string }[]>`
-      select name from public.households where id = ${householdId}`,
+    (tx) => tx<AiHousehold[]>`
+      select id, name, private.can_edit(id) as "canPropose"
+      from public.households where id = ${householdId}`,
   );
   return household ?? null;
 }

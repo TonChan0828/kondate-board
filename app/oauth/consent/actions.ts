@@ -4,23 +4,33 @@ import { redirect } from "next/navigation";
 import { isTrustedAiReturnUrl } from "@/lib/auth/return-url";
 import { logFailure } from "@/lib/log";
 import { createSessionClient } from "@/lib/supabase/server";
-import { isAuthorizationId } from "./load";
+import { isAuthorizationId, loadConsent, shownScope, type ConsentNotice } from "./load";
 
 export async function answerConsent(form: FormData): Promise<void> {
-  const authorizationId = String(form.get("authorization_id") ?? "");
-  if (!isAuthorizationId(authorizationId)) redirect("/oauth/consent");
+  const id = String(form.get("authorization_id") ?? "");
+  if (!isAuthorizationId(id)) redirect("/oauth/consent");
+
+  const approving = form.get("answer") === "approve";
+  if (approving) {
+    // 開いたままの画面から、本人が見た内容と違う許可を出さない。断るほうは、いつでもできる
+    const now = await loadConsent(id);
+    if (now.state !== "asking") askAgain(id, "failed");
+    if (shownScope(now.household) !== form.get("shown")) askAgain(id, "changed");
+  }
 
   const { oauth } = (await createSessionClient()).auth;
-  const { data, error } =
-    form.get("answer") === "approve"
-      ? await oauth.approveAuthorization(authorizationId, { skipBrowserRedirect: true })
-      : await oauth.denyAuthorization(authorizationId, { skipBrowserRedirect: true });
-
+  const { data, error } = approving
+    ? await oauth.approveAuthorization(id, { skipBrowserRedirect: true })
+    : await oauth.denyAuthorization(id, { skipBrowserRedirect: true });
   if (error) {
     logFailure("/oauth/consent answer", error);
-    // 同じ画面に戻すと、まだ使える依頼ならもう一度たずね、使えなければ理由を示す
-    redirect(`/oauth/consent?${new URLSearchParams({ authorization_id: authorizationId })}`);
+    askAgain(id, "failed");
   }
   if (!isTrustedAiReturnUrl(data.redirect_url)) redirect("/oauth/consent");
   redirect(data.redirect_url);
+}
+
+/** 同じ画面に戻す。まだ使える依頼ならもう一度たずね、使えなければその理由が出る。 */
+function askAgain(id: string, notice: ConsentNotice): never {
+  redirect(`/oauth/consent?${new URLSearchParams({ authorization_id: id, notice })}`);
 }

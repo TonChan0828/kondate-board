@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { householdForAi } from "@/lib/auth/ai-actor";
 import { createSessionClient } from "@/lib/supabase/server";
 import { answerConsent } from "./actions";
-import { loadConsent } from "./load";
+import { loadConsent, shownScope } from "./load";
 
 vi.mock("@/lib/supabase/server", () => ({ createSessionClient: vi.fn() }));
 vi.mock("@/lib/auth/ai-actor", () => ({ householdForAi: vi.fn() }));
@@ -26,6 +26,9 @@ const request = (redirect_uri: string) => ({
   error: null,
 });
 
+const HOUSEHOLD = { id: "h1", name: "翔の家族", canPropose: true };
+const ANSWERED = { data: { redirect_url: "https://ai.example.test/callback?code=1" }, error: null };
+
 let logs: unknown[][];
 beforeEach(() => {
   logs = [];
@@ -38,7 +41,9 @@ beforeEach(() => {
     error: null,
   });
   auth.oauth.getAuthorizationDetails.mockResolvedValue(request("https://ai.example.test/callback"));
-  vi.mocked(householdForAi).mockResolvedValue({ name: "翔の家族" });
+  vi.mocked(householdForAi).mockResolvedValue(HOUSEHOLD);
+  auth.oauth.approveAuthorization.mockResolvedValue(ANSWERED);
+  auth.oauth.denyAuthorization.mockResolvedValue(ANSWERED);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -58,7 +63,7 @@ describe("許可の依頼を読み込む", () => {
       aiName: "献立くん",
       returnHost: "ai.example.test",
       email: "sho@example.test",
-      household: "翔の家族",
+      household: HOUSEHOLD,
     });
     expect(logs).toEqual([]);
   });
@@ -108,6 +113,60 @@ describe("戻り先を信頼できない AI", () => {
     expect(await loadConsent("abc123")).toEqual({ state: "untrusted-return" });
     expect(JSON.stringify(logs)).toContain("cursor://callback");
     expect(JSON.stringify(logs)).not.toContain("himitsu");
+  });
+});
+
+describe("許可の画面で選んだあと", () => {
+  /** 画面を開いたときの内容で答える。戻り値は、次に移る先。 */
+  async function answer(choice: "approve" | "deny", shown = HOUSEHOLD): Promise<string> {
+    const form = new FormData();
+    form.set("authorization_id", "abc123");
+    form.set("shown", shownScope(shown));
+    form.set("answer", choice);
+    const moved: { digest?: string } = await answerConsent(form).then(
+      () => ({}),
+      (error) => error,
+    );
+    return moved.digest?.split(";")[2] ?? "移らなかった";
+  }
+  const consentPage = (notice: string) => `/oauth/consent?authorization_id=abc123&notice=${notice}`;
+
+  it.each(["approve", "deny"] as const)("%s なら、AI の戻り先に移る", async (choice) => {
+    expect(await answer(choice)).toBe(ANSWERED.data.redirect_url);
+  });
+
+  it("開いたあとで家族から外れていたら、許可しない", async () => {
+    vi.mocked(householdForAi).mockResolvedValue(null);
+    expect(await answer("approve")).toMatch(/^\/oauth\/consent\?authorization_id=abc123/);
+    expect(auth.oauth.approveAuthorization).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["対象の家族", { ...HOUSEHOLD, id: "h2" }],
+    ["できること", { ...HOUSEHOLD, canPropose: false }],
+  ])("開いたあとで%sが変わっていたら、許可せずにたずね直す", async (_, now) => {
+    vi.mocked(householdForAi).mockResolvedValue(now);
+    expect(await answer("approve")).toBe(consentPage("changed"));
+    expect(auth.oauth.approveAuthorization).not.toHaveBeenCalled();
+  });
+
+  it.each(["approve", "deny"] as const)("%s を送れなかったら、画面で知らせる", async (choice) => {
+    const failed = { data: null, error: new AuthRetryableFetchError("down", 503) };
+    auth.oauth.approveAuthorization.mockResolvedValue(failed);
+    auth.oauth.denyAuthorization.mockResolvedValue(failed);
+    expect(await answer(choice)).toBe(consentPage("failed"));
+    expect(logs).toHaveLength(1);
+  });
+
+  it("許可の前の確認ができなかったら、許可せずに知らせる", async () => {
+    vi.mocked(householdForAi).mockRejectedValue(new Error("down"));
+    expect(await answer("approve")).toBe(consentPage("failed"));
+    expect(auth.oauth.approveAuthorization).not.toHaveBeenCalled();
+  });
+
+  it("家族から外れていても、断ることはできる", async () => {
+    vi.mocked(householdForAi).mockResolvedValue(null);
+    expect(await answer("deny")).toBe(ANSWERED.data.redirect_url);
   });
 });
 

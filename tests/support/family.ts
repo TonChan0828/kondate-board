@@ -37,6 +37,18 @@ export class TestFamilies {
       values (${householdId}, ${userId}, ${role})`;
   }
 
+  async changeRole(householdId: string, userId: string, role: Role): Promise<void> {
+    await adminDb`
+      update public.household_members set role = ${role}
+      where household_id = ${householdId} and user_id = ${userId}`;
+  }
+
+  async leave(householdId: string, userId: string): Promise<void> {
+    await adminDb`
+      delete from public.household_members
+      where household_id = ${householdId} and user_id = ${userId}`;
+  }
+
   async createFamily(role: Role = "owner"): Promise<{ householdId: string; userId: string }> {
     const [householdId, userId] = await Promise.all([this.createHousehold(), this.createUser()]);
     await this.join(householdId, userId, role);

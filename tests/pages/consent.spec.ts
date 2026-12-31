@@ -26,6 +26,7 @@ async function logIn(page: Page, families: TestFamilies, origin: string) {
   await families.addMeal(householdId, { date: "2026-12-28", name: "肉じゃが" });
   const cookies = await sessionCookies(user.session);
   await page.context().addCookies(cookies.map((cookie) => ({ ...cookie, url: origin })));
+  return { householdId, userId: user.userId };
 }
 
 /** AI の戻り先へ移ろうとしたときの URL。外部には接続しない。 */
@@ -122,6 +123,65 @@ test("送っているあいだは、ボタンをもう一度押せない", async
       }),
     );
   });
+});
+
+test("開いているあいだに権限が変わったら、新しい内容でたずね直す", async ({
+  page,
+  families,
+  ai,
+  baseURL,
+}) => {
+  const { householdId, userId } = await logIn(page, families, baseURL!);
+  await ai.connect(`${baseURL}/api/mcp`, async (authorizationUrl) => {
+    await page.goto(authorizationUrl.href);
+    await expect(page.getByText("献立を提案する")).toBeVisible();
+
+    await families.changeRole(householdId, userId, "viewer");
+    await page.getByRole("button", { name: "許可する" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "変わりました" })).toBeVisible();
+    await expect(page.getByText("献立を提案する")).toHaveCount(0);
+    await expect(page.getByText("AIは献立を提案できません")).toBeVisible();
+
+    return codeIn(
+      await returnedUrl(page, () => page.getByRole("button", { name: "許可する" }).click()),
+    );
+  });
+  expect((await ai.listTools()).tools).toHaveLength(3);
+});
+
+test("開いているあいだに家族から外れたら、許可できない", async ({
+  page,
+  families,
+  ai,
+  baseURL,
+}) => {
+  const { householdId, userId } = await logIn(page, families, baseURL!);
+  const connecting = ai.connect(`${baseURL}/api/mcp`, async (authorizationUrl) => {
+    await page.goto(authorizationUrl.href);
+    await families.leave(householdId, userId);
+    await page.getByRole("button", { name: "許可する" }).click();
+    await expect(page.getByRole("heading", { name: "まだ家族に入っていません" })).toBeVisible();
+    throw new Error("ここまで");
+  });
+  await expect(connecting).rejects.toThrow("ここまで");
+});
+
+test("答えを送れなかったら、もう一度選べることを知らせる", async ({
+  page,
+  families,
+  ai,
+  baseURL,
+}) => {
+  await logIn(page, families, baseURL!);
+  const connecting = ai.connect(`${baseURL}/api/mcp`, async (authorizationUrl) => {
+    await page.goto(authorizationUrl.href);
+    await expect(page.getByRole("button", { name: "許可する" })).toBeVisible();
+    await page.goto(`${page.url()}&notice=failed`);
+    await expect(page.getByRole("alert").filter({ hasText: "送れませんでした" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "許可する" })).toBeEnabled();
+    throw new Error("ここまで");
+  });
+  await expect(connecting).rejects.toThrow("ここまで");
 });
 
 test("まだ家族に入っていなければ、つなぐ前にそう知らせる", async ({

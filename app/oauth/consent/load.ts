@@ -1,5 +1,5 @@
 import type { AuthError } from "@supabase/supabase-js";
-import { householdForAi } from "@/lib/auth/ai-actor";
+import { householdForAi, type AiHousehold } from "@/lib/auth/ai-actor";
 import { isTrustedAiReturnUrl } from "@/lib/auth/return-url";
 import { logFailure } from "@/lib/log";
 import { createSessionClient } from "@/lib/supabase/server";
@@ -11,7 +11,15 @@ export type Consent =
   | { state: "unavailable" }
   | { state: "no-household" }
   | { state: "approved"; returnUrl: string }
-  | { state: "asking"; aiName: string; returnHost: string; email: string; household: string };
+  | { state: "asking"; aiName: string; returnHost: string; email: string; household: AiHousehold };
+
+/** 答えを受け付けずに、同じ画面でたずね直す理由。 */
+export type ConsentNotice = "failed" | "changed";
+
+/** 本人に見せた許可の範囲。送信のときに比べて、開いているあいだに変わっていないかを確かめる。 */
+export function shownScope({ id, canPropose }: AiHousehold): string {
+  return `${id}:${canPropose ? "propose" : "read"}`;
+}
 
 /** Supabase のライブラリは番号を URL にそのままつなぐので、"../" などで別の場所を呼べないようにする。 */
 export function isAuthorizationId(value: string): boolean {
@@ -45,7 +53,7 @@ export async function loadConsent(authorizationId: string): Promise<Consent> {
       aiName: request.client.name,
       returnHost: new URL(returnUrl).host,
       email: login.user.email ?? "",
-      household: household.name,
+      household,
     };
   } catch (error) {
     return unavailable(error);

@@ -2,14 +2,21 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { SubmitButton } from "@/app/submit-button";
 import { answerConsent } from "./actions";
-import { loadConsent } from "./load";
+import { loadConsent, shownScope, type Consent, type ConsentNotice } from "./load";
 
 export const metadata: Metadata = { title: "AIの接続 | 献立ボード" };
 
-type Props = { searchParams: Promise<{ authorization_id?: string | string[] }> };
+type Props = {
+  searchParams: Promise<{ authorization_id?: string | string[]; notice?: string | string[] }>;
+};
+
+const NOTICES: Record<ConsentNotice, string> = {
+  failed: "送れませんでした。もう一度選んでください。",
+  changed: "対象の家族か、できることが変わりました。上の内容を確かめて、もう一度選んでください。",
+};
 
 export default async function ConsentPage({ searchParams }: Props) {
-  const { authorization_id: id } = await searchParams;
+  const { authorization_id: id, notice } = await searchParams;
   if (typeof id !== "string" || !id) return <Unusable />;
 
   const consent = await loadConsent(id);
@@ -26,6 +33,7 @@ export default async function ConsentPage({ searchParams }: Props) {
       return (
         <Notice title="このAIの戻り先には対応していません">
           つなげるのは、戻り先が「https」で始まるAIか、このパソコンの中で動くAIだけです。
+          <br />
           やり直しても、同じAIはつなげません。
         </Notice>
       );
@@ -42,19 +50,22 @@ export default async function ConsentPage({ searchParams }: Props) {
         </Notice>
       );
     case "asking":
-      return <Question id={id} {...consent} />;
+      return <Question id={id} consent={consent} notice={noticeOf(notice)} />;
   }
+}
+
+function noticeOf(value: unknown): string | undefined {
+  return value === "failed" || value === "changed" ? NOTICES[value] : undefined;
 }
 
 type QuestionProps = {
   id: string;
-  aiName: string;
-  returnHost: string;
-  email: string;
-  household: string;
+  consent: Extract<Consent, { state: "asking" }>;
+  notice?: string;
 };
 
-function Question({ id, aiName, returnHost, email, household }: QuestionProps) {
+function Question({ id, consent, notice }: QuestionProps) {
+  const { aiName, returnHost, email, household } = consent;
   return (
     <Screen title={`「${aiName}」をつなぎますか？`}>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -63,7 +74,7 @@ function Question({ id, aiName, returnHost, email, household }: QuestionProps) {
         <dt>あなた</dt>
         <dd className="break-all">{email}</dd>
         <dt>家族</dt>
-        <dd className="wrap-anywhere">{household}</dd>
+        <dd className="wrap-anywhere">{household.name}</dd>
       </dl>
       <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm leading-relaxed">
         名前は、つなぐ側が自分で付けたものです。戻り先に見覚えがなければ、許可しないでください。
@@ -73,14 +84,25 @@ function Question({ id, aiName, returnHost, email, household }: QuestionProps) {
       <ul className="mt-2 list-disc space-y-1 pl-5 leading-relaxed">
         <li>家族の献立を見る</li>
         <li>登録済みのレシピを探す</li>
-        <li>献立を提案する（登録は、あなたが画面で確認してから）</li>
+        {household.canPropose && <li>献立を提案する（登録は、あなたが画面で確認してから）</li>}
       </ul>
+      {!household.canPropose && (
+        <p className="mt-3 text-sm leading-relaxed">
+          あなたの権限が「見るだけ」のあいだ、AIは献立を提案できません。
+        </p>
+      )}
       <p className="mt-3 text-sm leading-relaxed">
         献立の登録・変更・削除はできません。あなたの名前とメールアドレスは、つなぐ相手に伝わります。
       </p>
 
       <form action={answerConsent} className="mt-6 space-y-3">
+        {notice && (
+          <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">
+            {notice}
+          </p>
+        )}
         <input type="hidden" name="authorization_id" value={id} />
+        <input type="hidden" name="shown" value={shownScope(household)} />
         <SubmitButton name="answer" value="approve" className="bg-brand text-white">
           許可する
         </SubmitButton>
