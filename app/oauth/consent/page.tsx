@@ -23,7 +23,8 @@ export default async function ConsentPage({ searchParams }: Props) {
   const undelivered = notice === "failed";
   switch (consent.state) {
     case "logged-out": {
-      const next = `/oauth/consent?${new URLSearchParams({ authorization_id: id })}`;
+      const query = { authorization_id: id, ...(undelivered && { notice: "failed" }) };
+      const next = `/oauth/consent?${new URLSearchParams(query)}`;
       return redirect(`/login?${new URLSearchParams({ next })}`);
     }
     case "approved":
@@ -32,7 +33,7 @@ export default async function ConsentPage({ searchParams }: Props) {
       return <Unusable undelivered={undelivered} />;
     case "untrusted-return":
       return (
-        <Notice title="このAIの戻り先には対応していません">
+        <Notice title="このAIの戻り先には対応していません" undelivered={undelivered}>
           つなげるのは、戻り先が「https」で始まるAIか、このパソコンの中で動くAIだけです。
           <br />
           やり直しても、同じAIはつなげません。
