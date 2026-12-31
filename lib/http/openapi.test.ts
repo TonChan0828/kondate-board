@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { openApiDocument } from "./openapi";
+
+const document = openApiDocument("https://kondate.example.test");
+
+describe("AI に渡す API の仕様書", () => {
+  it("できる操作は3つで、献立の登録や削除は載っていない", () => {
+    const operations = Object.entries(document.paths).flatMap(([path, methods]) =>
+      Object.entries(methods).map(([method, { operationId }]) => [method, path, operationId]),
+    );
+    expect(operations).toEqual([
+      ["get", "/meal-plan", "getMealPlan"],
+      ["get", "/recipes", "searchRecipes"],
+      ["post", "/meal-proposals", "proposeMealPlan"],
+    ]);
+  });
+
+  it("呼び出す場所と、キーの渡し方がわかる", () => {
+    expect(document.servers).toEqual([{ url: "https://kondate.example.test/api/v1" }]);
+    expect(document.security).toEqual([{ apiKey: [] }]);
+    expect(document.components.securitySchemes.apiKey).toMatchObject({
+      type: "http",
+      scheme: "bearer",
+    });
+  });
+
+  it("読み取りの条件は、必須かどうかと説明つきで載っている", () => {
+    expect(document.paths["/meal-plan"].get.parameters).toEqual([
+      expect.objectContaining({ name: "from", in: "query", required: true }),
+      expect.objectContaining({ name: "to", in: "query", required: true }),
+    ]);
+    expect(document.paths["/recipes"].get.parameters).toEqual([
+      expect.objectContaining({
+        name: "q",
+        in: "query",
+        required: false,
+        description: expect.stringContaining("料理名"),
+      }),
+    ]);
+  });
+
+  it("提案の形は、実際の検査と同じ上限で載っている", () => {
+    const { schema } =
+      document.paths["/meal-proposals"].post.requestBody.content["application/json"];
+    expect(schema).toMatchObject({
+      required: ["schema_version", "request_id", "servings", "days"],
+      properties: { days: { minItems: 1, maxItems: 7 } },
+    });
+  });
+
+  it("1品には、3つの書き方のうち1つだけを使うことが載っている", () => {
+    const { schema } =
+      document.paths["/meal-proposals"].post.requestBody.content["application/json"];
+    expect(schema).toHaveProperty(
+      "properties.days.items.properties.dishes.items.oneOf",
+      ["recipe_id", "recipe_ref", "name"].map((field) => ({ required: [field] })),
+    );
+  });
+
+  it("成功したときの形と、起こりうる失敗が、すべての操作に載っている", () => {
+    const responses = Object.values(document.paths).flatMap((methods) =>
+      Object.values(methods).map((operation) => Object.keys(operation.responses)),
+    );
+    expect(responses).toEqual([
+      ["200", "401", "422", "500", "503"],
+      ["200", "401", "422", "500", "503"],
+      ["200", "201", "401", "403", "422", "500", "503"],
+    ]);
+  });
+});

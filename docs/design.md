@@ -94,7 +94,7 @@ APIキー\
 | MCPの認証 | Supabase AuthのOAuth 2.1サーバー | [既存の利用者としてAIを認証](https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication)できる。現在は[ベータ版](https://supabase.com/docs/guides/auth/oauth-server/getting-started) |
 | 写真 | Supabase Storage（非公開） | 家族だけが見られる |
 
-画面とMCPは、利用者本人のトークンでSupabaseに接続します。APIは、キーから利用者を特定し、その人の権限でRLSを通します。RLSを通さない`service_role`キーは、招待の受け付けやAPIキーの照合など限られた処理にだけ使い、献立やレシピの読み書きには使いません。
+画面・API・MCPは、どれも専用のロール`kondate_app`でPostgresに直接つなぎます。入口で利用者を特定し、トランザクションごとに利用者のIDと`client_id`を設定して、権限を絞った`kondate_user`に切り替えます。3つの入口が同じ処理を通り、RLSも同じように効きます。RLSを通さない`service_role`キーは、アプリでは使いません（2026-12-28に変更。理由は[段階0の設計書](design/phase0.md)）。
 
 ## データ設計
 
@@ -183,16 +183,12 @@ create table meal_entries (
 
 ```sql
 create policy "人だけが献立を書ける" on meal_entries
-for all to authenticated
-using (
-  private.can_edit(household_id)
-  and (auth.jwt() ->> 'client_id') is null
-)
-with check (
-  private.can_edit(household_id)
-  and (auth.jwt() ->> 'client_id') is null
-);
+for all to kondate_user
+using (private.can_edit(household_id) and private.client_id() is null)
+with check (private.can_edit(household_id) and private.client_id() is null);
 ```
+
+`kondate_user`は、アプリが読み書きのときに切り替わるDBのロールです。SupabaseのData APIが使う`authenticated`には、テーブルの権限を与えません。
 
 読み取りには、`private.can_view_menu(household_id)`を使う別のポリシーを置きます。これらの補助関数は`SECURITY DEFINER`とし、APIに公開しない`private`スキーマに置きます。
 
@@ -273,7 +269,7 @@ APIはMuse、Claude Code、自作のスクリプトから使います。仕様�
 | 回数制限 | キーごとに1分60回。超えたら`429`を返す |
 | エラー | 認証は`401`、権限は`403`、内容の誤りは`422`。直す項目をJSONで返す |
 
-APIの処理では、トランザクションごとに利用者のIDと`client_id`（`api:`とキーのID）を設定し、`authenticated`の権限でPostgresに接続します。`client_id`が入るため、MCPと同じRLSで献立の確定を防げます。
+APIの`client_id`は、`api:`とキーのIDです。`client_id`が入るため、MCPと同じRLSで献立の確定を防げます。
 
 ### 提案のデータ形式
 
