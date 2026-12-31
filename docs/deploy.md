@@ -15,9 +15,12 @@ Supabase と Vercel に、はじめて公開するときの手順。上から順
 
 ```bash
 npx supabase link --project-ref <プロジェクトのID>
-npx supabase db push --dry-run   # 反映される移行ファイルを確かめる
-npx supabase db push
+npx supabase db push --remote --dry-run   # 反映される移行ファイルを確かめる
+npx supabase db push --remote
 ```
+
+`--remote` を忘れると、手元の DB が相手になり、本番には何も反映されないまま「最新です」と表示される。
+表示の `Target:` が、本番のプロジェクトになっていることを確かめる。
 
 `supabase/seed.sql` はローカル専用で、本番には反映しない。
 
