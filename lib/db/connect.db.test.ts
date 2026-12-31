@@ -55,6 +55,15 @@ describe("DB が応答しなくなったとき", () => {
     await sql.end({ timeout: 0 });
   });
 
+  it("つながらない失敗を、混雑と取り違えずに記録できる", async () => {
+    const port = await listen(() => {});
+    const url = new URL(process.env.DATABASE_URL!);
+    url.port = String(port);
+    const sql = connect(url.href);
+    expect(await failure(sql.begin((tx) => tx`select 1`))).toEqual({ code: "CONNECT_TIMEOUT" });
+    await sql.end({ timeout: 0 });
+  });
+
   it("接続がすべてふさがっていたら、空くまで待ち続けずに失敗する", async () => {
     const sql = connect(process.env.DATABASE_URL!, undefined, { max: 1, queue_timeout: 0.2 });
     let release = () => {};

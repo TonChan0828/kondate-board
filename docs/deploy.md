@@ -125,3 +125,4 @@ curl -i -X POST "<公開URL>/api/mcp"  # 401。WWW-Authenticate に resource_met
 続けて [接続テスト](connection-test.md) に進む。
 
 `500` や `503` が返るときは、Vercel のログで `failed:` を探す。入口、エラーの番号、足りない環境変数の名前が残っている。
+`QUEUE_TIMEOUT` は、ふつうは同時の処理が多すぎるときに出る。DB がすぐに接続を切るときも、つなぎ直しを待つあいだに同じ番号になることがある。
