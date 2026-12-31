@@ -7,7 +7,7 @@ Supabase と Vercel に、はじめて公開するときの手順。上から順
 
 無料枠で動かせるのは1人2つまで。空きがなければ、先に別のプロジェクトを一時停止する。
 
-1. 東京リージョン（Northeast Asia (Tokyo)）で `kondate-board` を作る
+1. `kondate-board` を作る。Region は **Specific regions** の中の **Northeast Asia (Tokyo) `ap-northeast-1`** を選ぶ。APAC のような広い地域を選ぶと、シドニーなど別の場所に作られることがある。あとから変えられないので、作る直前に確かめる
 2. **Database Settings > SSL Configuration** で証明書（`prod-ca-2021.crt`）を受け取り、リポジトリの外に置く。秘密の値ではないが、コミットしない
 3. **Authentication > JWT Signing Keys** で、今の鍵が ES256 であることを確かめる。HS256 のままだと、AI のトークンを確かめられない
 
@@ -15,9 +15,14 @@ Supabase と Vercel に、はじめて公開するときの手順。上から順
 
 ```bash
 npx supabase link --project-ref <プロジェクトのID>
-npx supabase db push --dry-run   # 反映される移行ファイルを確かめる
-npx supabase db push
+npx supabase db push --remote --dry-run   # 反映される移行ファイルを確かめる
+npx supabase db push --remote
 ```
+
+`--remote` を忘れると、手元の DB が相手になり、本番には何も反映されないまま「最新です」と表示される。
+表示の `Target:` が、本番のプロジェクトになっていることを確かめる。
+
+`IPv6 is not supported on your current network` と出たら、`--remote` に Session pooler の接続文字列を渡す。末尾に `?sslmode=verify-full&sslrootcert=<証明書の絶対パス>` を付け、相手が本物かを確かめる。パスワードの記号は URL 用に置き換える。
 
 `supabase/seed.sql` はローカル専用で、本番には反映しない。
 
@@ -60,7 +65,9 @@ alter role kondate_app login;
 
 ## 5. Vercel に公開する
 
-リージョンは東京（`hnd1`）。環境変数は Production だけに入れる。
+リージョン（東京 `hnd1`）と、`main` だけを公開する設定は `vercel.json` にある。環境変数は Production だけに入れる。
+
+`vercel link` は `.env.local` に行を書き足すので、先に控えを取り、終わったら戻す。
 
 | 名前 | 値 |
 | --- | --- |
