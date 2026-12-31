@@ -99,13 +99,21 @@ DATABASE_CA_CERT="$(cat "$CA_FILE")" npm run key:issue -- \
 
 `ADMIN_DATABASE_URL` は手順3で入力したものを使う。キーは一度しか表示されない。終わったら `unset ADMIN_DATABASE_URL` で消す。
 
-**キーが漏れたとき**は、SQL Editor で無効にする。次の呼び出しから `401` になる。
+**キーが漏れたとき**は、SQL Editor で無効にする。末尾4文字は別のキーと重なることがあるので、先に家族と用途を見て、対象の1件を選ぶ。
+
+```sql
+select k.id, h.name as 家族, k.name as 用途, k.access, k.created_at
+from public.api_keys k join public.households h on h.id = k.household_id
+where k.last4 = '<末尾4文字>' and k.revoked_at is null;
+```
 
 ```sql
 update public.api_keys set revoked_at = now()
-where last4 = '<末尾4文字>' and revoked_at is null
+where id = '<上で選んだ id>' and revoked_at is null
 returning name;
 ```
+
+1行返れば成功。次の呼び出しから `401` になる。
 
 ## 8. 動いているか確かめる
 
