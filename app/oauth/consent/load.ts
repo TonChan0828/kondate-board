@@ -33,10 +33,18 @@ export async function loadConsent(authorizationId: string): Promise<Consent> {
   if (loginError && isTemporary(loginError)) return unavailable(loginError);
   if (!login.user) return { state: "logged-out" };
 
+  let household: AiHousehold | null;
+  try {
+    household = await householdForAi(login.user.id);
+  } catch (error) {
+    return unavailable(error);
+  }
+  // 前に許可した AI の依頼は、下で取り寄せただけで許可が済む。所属は、その前に確かめる
+  if (!household) return { state: "no-household" };
+
   const { data: request, error } = await auth.oauth.getAuthorizationDetails(authorizationId);
   if (error) return isTemporary(error) ? unavailable(error) : { state: "unusable" };
 
-  // 同じ AI を前に許可していると、Supabase は確認を求めずに戻り先を返す
   const approved = "redirect_url" in request;
   const returnUrl = approved ? request.redirect_url : request.redirect_uri;
   if (!isTrustedAiReturnUrl(returnUrl)) {
@@ -44,20 +52,13 @@ export async function loadConsent(authorizationId: string): Promise<Consent> {
     return { state: "untrusted-return" };
   }
   if (approved) return { state: "approved", returnUrl };
-
-  try {
-    const household = await householdForAi(login.user.id);
-    if (!household) return { state: "no-household" };
-    return {
-      state: "asking",
-      aiName: request.client.name,
-      returnHost: new URL(returnUrl).host,
-      email: login.user.email ?? "",
-      household,
-    };
-  } catch (error) {
-    return unavailable(error);
-  }
+  return {
+    state: "asking",
+    aiName: request.client.name,
+    returnHost: new URL(returnUrl).host,
+    email: login.user.email ?? "",
+    household,
+  };
 }
 
 function unavailable(error: unknown): Consent {

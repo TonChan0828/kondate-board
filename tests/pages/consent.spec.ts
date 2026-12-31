@@ -104,6 +104,30 @@ test("前に許可した AI がつなぎ直すときは、もう一度たずね�
   expect((await ai.listTools()).tools).toHaveLength(3);
 });
 
+test("前に許可した AI でも、家族から外れたあとはつなぎ直せない", async ({
+  page,
+  families,
+  ai,
+  baseURL,
+}) => {
+  const { householdId, userId } = await logIn(page, families, baseURL!);
+  await ai.connect(`${baseURL}/api/mcp`, async (authorizationUrl) => {
+    await page.goto(authorizationUrl.href);
+    return codeIn(
+      await returnedUrl(page, () => page.getByRole("button", { name: "許可する" }).click()),
+    );
+  });
+  await families.leave(householdId, userId);
+  await ai.forgetTokens();
+  const connecting = ai.connect(`${baseURL}/api/mcp`, async (authorizationUrl) => {
+    await page.unroute(`${CALLBACK}**`);
+    await page.goto(authorizationUrl.href);
+    await expect(page.getByRole("heading", { name: "まだ家族に入っていません" })).toBeVisible();
+    throw new Error("ここまで");
+  });
+  await expect(connecting).rejects.toThrow("ここまで");
+});
+
 test("送っているあいだは、ボタンをもう一度押せない", async ({ page, families, ai, baseURL }) => {
   await logIn(page, families, baseURL!);
   await ai.connect(`${baseURL}/api/mcp`, async (authorizationUrl) => {

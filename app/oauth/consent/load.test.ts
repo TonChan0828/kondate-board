@@ -101,6 +101,15 @@ describe("許可の依頼を読み込む", () => {
   });
 });
 
+describe("家族に入っていない人", () => {
+  // Supabase は、前に許可した AI の依頼だと、内容を取り寄せただけで許可を済ませてしまう
+  it("依頼の内容を取り寄せる前に断る", async () => {
+    vi.mocked(householdForAi).mockResolvedValue(null);
+    expect(await loadConsent("abc123")).toEqual({ state: "no-household" });
+    expect(auth.oauth.getAuthorizationDetails).not.toHaveBeenCalled();
+  });
+});
+
 describe("戻り先を信頼できない AI", () => {
   it.each([
     ["これから許可する", request("cursor://callback/path?code=himitsu")],
