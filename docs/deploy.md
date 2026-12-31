@@ -7,7 +7,7 @@ Supabase と Vercel に、はじめて公開するときの手順。上から順
 
 無料枠で動かせるのは1人2つまで。空きがなければ、先に別のプロジェクトを一時停止する。
 
-1. 東京リージョン（Northeast Asia (Tokyo)）で `kondate-board` を作る
+1. `kondate-board` を作る。Region は **Specific regions** の中の **Northeast Asia (Tokyo) `ap-northeast-1`** を選ぶ。APAC のような広い地域を選ぶと、シドニーなど別の場所に作られることがある。あとから変えられないので、作る直前に確かめる
 2. **Database Settings > SSL Configuration** で証明書（`prod-ca-2021.crt`）を受け取り、リポジトリの外に置く。秘密の値ではないが、コミットしない
 3. **Authentication > JWT Signing Keys** で、今の鍵が ES256 であることを確かめる。HS256 のままだと、AI のトークンを確かめられない
 
