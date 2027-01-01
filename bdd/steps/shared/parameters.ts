@@ -15,8 +15,11 @@ defineParameterType({
 });
 
 const DISH_ROLES: Record<string, DishRole> = { 主菜: "main", 副菜: "side", 汁物: "soup" };
-defineParameterType({
-  name: "dishRole",
-  regexp: /主菜|副菜|汁物/,
-  transformer: (word: string) => DISH_ROLES[word]!,
-});
+
+export function dishRoleOf(word: string): DishRole {
+  const role = DISH_ROLES[word];
+  if (!role) throw new Error(`知らない種類です: ${word}`);
+  return role;
+}
+
+defineParameterType({ name: "dishRole", regexp: /主菜|副菜|汁物/, transformer: dishRoleOf });

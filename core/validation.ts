@@ -28,7 +28,8 @@ export const isoDate = z.iso
 
 export const STORABLE_ERROR = { error: "保存できない文字が含まれています" };
 
-const SMALLINT_MAX = 32_767;
+/** PostgreSQL の smallint に入る最大の数。 */
+export const SMALLINT_MAX = 32_767;
 
 /** 人数や分など、1以上の整数。missing は、書かれていないときの文。 */
 export function count(missing = "数を入れてください") {

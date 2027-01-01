@@ -3,7 +3,7 @@ import { adminDb } from "@/tests/support/admin-db";
 import { TestFamilies, type Role } from "@/tests/support/family";
 import { recipeInput } from "@/tests/support/recipe";
 import type { HumanActor } from "./actor";
-import { getRecipe, registerRecipe } from "./recipes";
+import { getRecipe, registerRecipe, searchRecipes } from "./recipes";
 
 const families = new TestFamilies();
 let sho: HumanActor;
@@ -166,5 +166,99 @@ describe("レシピを1件読む", () => {
     for (const unknown of [id, crypto.randomUUID(), "abc", ""]) {
       expect(await getRecipe(sho, unknown)).toBeNull();
     }
+  });
+});
+
+describe("レシピを探す", () => {
+  const add = (title: string, change: Record<string, unknown> = {}) =>
+    registerRecipe(
+      sho,
+      recipeInput({ title, source_url: undefined, ingredients: [], tags: [], ...change }),
+    );
+  const find = async (query: Record<string, unknown>, actor = sho) =>
+    (await searchRecipes(actor, query)).recipes.map(({ title }) => title);
+
+  it("新しく登録したものから順に、絞り込みに使うタグと一緒に返す", async () => {
+    await add("先に登録", { tags: ["魚"] });
+    await add("あとで登録", { tags: ["肉", "作り置き"] });
+    const { recipes } = await searchRecipes(sho, {});
+    expect(recipes).toMatchObject([
+      { title: "あとで登録", tags: ["肉", "作り置き"] },
+      { title: "先に登録", tags: ["魚"] },
+    ]);
+  });
+
+  it("料理名か材料のどちらかに言葉があれば見つかり、両方にあっても1回だけ出る", async () => {
+    await add("肉じゃが", { ingredients: [{ name: "玉ねぎ" }] });
+    await add("玉ねぎの丸ごと煮", { ingredients: [{ name: "玉ねぎ" }, { name: "新玉ねぎ" }] });
+    await add("冷ややっこ", { ingredients: [{ name: "豆腐" }] });
+    expect(await find({ q: "玉ねぎ" })).toEqual(["玉ねぎの丸ごと煮", "肉じゃが"]);
+  });
+
+  it.each([
+    ["大文字と小文字の違い", "abc", ["XO醤の炒め物"]],
+    ["記号の %", "%", ["ゼリー"]],
+    ["記号の _", "_", []],
+  ])("材料の中の%sを正しく扱う", async (_, q, expected) => {
+    await add("XO醤の炒め物", { ingredients: [{ name: "ABCソース" }] });
+    await add("ゼリー", { ingredients: [{ name: "100%ジュース" }] });
+    expect(await find({ q })).toEqual(expected);
+  });
+
+  it("時間で絞ると、ちょうどの分まで入り、時間のわからないレシピは出ない", async () => {
+    for (const minutes of [19, 20, 21, undefined]) await add(`${minutes}分`, { minutes });
+    expect(await find({ max_minutes: 20 })).toEqual(["20分", "19分"]);
+  });
+
+  it("タグで絞れる", async () => {
+    await add("さばの味噌煮", { tags: ["魚"] });
+    await add("ぶり大根", { tags: ["作り置き", "魚"] });
+    await add("豚汁", { tags: ["肉"] });
+    expect(await find({ tag: "魚" })).toEqual(["ぶり大根", "さばの味噌煮"]);
+  });
+
+  it("条件を重ねると、すべてに合うものだけが見つかる", async () => {
+    await add("豚の生姜焼き", { tags: ["肉"], minutes: 25 });
+    await add("豚しゃぶ", { tags: ["肉"], minutes: 15 });
+    await add("豚しゃぶサラダ", { tags: ["肉"], minutes: 15, dish_role: "side" });
+    expect(await find({ q: "豚", tag: "肉", max_minutes: 20, dish_role: "main" })).toEqual([
+      "豚しゃぶ",
+    ]);
+  });
+
+  it("別の家族の材料では見つからない", async () => {
+    await add("肉じゃが", { ingredients: [{ name: "玉ねぎ" }] });
+    expect(await find({ q: "玉ねぎ" }, await person())).toEqual([]);
+  });
+
+  it("50件を超えたら、続きから読める", async () => {
+    await adminDb`insert into public.recipes (household_id, title, dish_role, servings, created_at)
+      select ${sho.householdId}, '料理' || n, 'main', 2, now() - n * interval '1 minute'
+      from generate_series(1, 51) as n`;
+    const first = await searchRecipes(sho, {});
+    expect([first.recipes.length, first.recipes[0]!.title, first.has_more]).toEqual([
+      50,
+      "料理1",
+      true,
+    ]);
+    expect(await searchRecipes(sho, { offset: 50 })).toMatchObject({
+      recipes: [{ title: "料理51" }],
+      has_more: false,
+    });
+    expect(await find({ offset: 51 })).toEqual([]);
+  });
+
+  it.each([
+    ["知らない種類", { dish_role: "dessert" }, "dish_role"],
+    ["知らないタグ", { tag: "お肉" }, "tag"],
+    ["0分以内", { max_minutes: 0 }, "max_minutes"],
+    ["数でない時間", { max_minutes: "すぐ" }, "max_minutes"],
+    ["DB に入らない時間", { max_minutes: 32_768 }, "max_minutes"],
+    ["負の位置", { offset: -1 }, "offset"],
+  ])("%sなら、直す場所を知らせる", async (_, query, path) => {
+    await expect(searchRecipes(sho, query)).rejects.toMatchObject({
+      code: "invalid",
+      issues: [{ path }],
+    });
   });
 });

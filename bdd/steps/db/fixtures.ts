@@ -42,6 +42,7 @@ export type Attempt = { table: string; before: unknown[]; seen: unknown[]; chang
 type Scenario = {
   recipeId?: string;
   recipe?: Record<string, unknown>;
+  found?: string[];
   failure?: unknown;
   attempts?: Attempt[];
 };

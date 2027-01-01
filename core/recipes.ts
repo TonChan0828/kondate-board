@@ -3,7 +3,7 @@ import { withActor, type Tx } from "@/lib/db/with-actor";
 import type { Actor, HumanActor } from "./actor";
 import { AppError } from "./errors";
 import { dishRole, type DishRole } from "./meal-plan";
-import { count, isStorable, parseInput, STORABLE_ERROR, text } from "./validation";
+import { count, isStorable, parseInput, SMALLINT_MAX, STORABLE_ERROR, text } from "./validation";
 
 const LIMIT = 50;
 
@@ -41,6 +41,10 @@ export const recipeContent = z.object({
 });
 type RecipeContent = z.infer<typeof recipeContent>;
 
+/** URL の条件は文字で届くので、数に読み替えてから検査する。 */
+const wholeNumber = () =>
+  z.coerce.number({ error: "数を入れてください" }).int({ error: "整数にしてください" });
+
 export const recipeQuery = z.object({
   q: z
     .string()
@@ -48,7 +52,19 @@ export const recipeQuery = z.object({
     .max(100, { error: "100文字までにしてください" })
     .refine(isStorable, STORABLE_ERROR)
     .default("")
-    .describe("料理名に含まれる言葉。省くと、登録済みのレシピを名前の順に返す"),
+    .describe("料理名か材料に含まれる言葉。省くと、登録済みのレシピを新しい順に返す"),
+  dish_role: dishRole.optional().describe("main は主菜、side は副菜、soup は汁物"),
+  max_minutes: wholeNumber()
+    .positive({ error: "1以上にしてください" })
+    .max(SMALLINT_MAX, { error: `${SMALLINT_MAX}以下にしてください` })
+    .optional()
+    .describe("この分数以内で作れるもの。時間のわからないレシピは出ない"),
+  tag: recipeTag.optional().describe("レシピに付けた印"),
+  offset: wholeNumber()
+    .min(0, { error: "0以上にしてください" })
+    .max(1_000_000)
+    .default(0)
+    .describe(`何件目から返すか。続きを読むときは、前の値に ${LIMIT} を足す`),
 });
 
 export const recipeList = z.object({
@@ -59,25 +75,35 @@ export const recipeList = z.object({
       dish_role: dishRole,
       servings: z.number(),
       minutes: z.number().nullable(),
+      tags: z.array(z.string()),
       source_url: z.string().nullable(),
     }),
   ),
-  has_more: z.boolean().describe(`${LIMIT}件を超えて見つかったか。true なら言葉を足して絞り込む`),
+  has_more: z
+    .boolean()
+    .describe(`続きがあるか。1回に返すのは${LIMIT}件まで。true なら条件を足すか offset を進める`),
 });
 export type RecipeList = z.infer<typeof recipeList>;
 
 export async function searchRecipes(actor: Actor, input: unknown): Promise<RecipeList> {
-  const { q } = parseInput(recipeQuery, input);
-  // like で探すと、言葉に含まれる % や _ が「何でもよい」の意味になってしまう
-  const found = await withActor(
-    actor,
-    (tx) => tx<RecipeList["recipes"]>`
-      select id, title, dish_role, servings, minutes, source_url
-      from public.recipes
-      where household_id = ${actor.householdId} and strpos(lower(title), lower(${q})) > 0
-      order by title, id
-      limit ${LIMIT + 1}`,
-  );
+  const { q, dish_role, max_minutes, tag, offset } = parseInput(recipeQuery, input);
+  const found = await withActor(actor, (tx) => {
+    // like で探すと、言葉に含まれる % や _ が「何でもよい」の意味になってしまう
+    const contains = (column: string) => tx`strpos(lower(${tx(column)}), lower(${q})) > 0`;
+    return tx<RecipeList["recipes"]>`
+      select id, title, dish_role, servings, minutes, tags, source_url
+      from public.recipes r
+      where household_id = ${actor.householdId}
+        and (${contains("r.title")} or exists (
+          select 1 from public.recipe_ingredients i
+          where i.recipe_id = r.id and ${contains("i.name")}
+        ))
+        ${dish_role ? tx`and dish_role = ${dish_role}` : tx``}
+        ${max_minutes ? tx`and minutes <= ${max_minutes}` : tx``}
+        ${tag ? tx`and ${tag} = any(tags)` : tx``}
+      order by created_at desc, id
+      limit ${LIMIT + 1} offset ${offset}`;
+  });
   return { recipes: found.slice(0, LIMIT), has_more: found.length > LIMIT };
 }
 

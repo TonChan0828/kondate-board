@@ -1,12 +1,50 @@
 import { expect } from "@playwright/test";
+import { defineParameterType, type DataTable } from "playwright-bdd";
+import { dishRoleOf } from "@/bdd/steps/shared/parameters";
 import type { HumanActor } from "@/core/actor";
 import type { DishRole } from "@/core/meal-plan";
 import { DuplicateLinkError, registerRecipe, searchRecipes } from "@/core/recipes";
 import { recipeInput } from "@/tests/support/recipe";
 import { Given, Then, When } from "./fixtures";
 
+/** 画面の検索欄は1つなので、料理名も材料も同じ欄に入れる。 */
+defineParameterType({
+  name: "condition",
+  regexp: /(?:料理名|材料|種類)「[^」]+」|\d+分以内/,
+  transformer: (words: string): Record<string, unknown> => {
+    const [, field, value = ""] = words.match(/^(.+)「(.+)」$/) ?? [];
+    if (!field) return { max_minutes: Number.parseInt(words, 10) };
+    return field === "種類" ? { dish_role: dishRoleOf(value) } : { q: value };
+  },
+});
+
 const titlesOf = async (actor: HumanActor) =>
   (await searchRecipes(actor, {})).recipes.map(({ title }) => title);
+
+type Listed = { 料理名: string; 種類: string; 時間: string; 材料: string };
+
+Given("次のレシピがある", async ({ world }, table: DataTable) => {
+  for (const { 料理名, 種類, 時間, 材料 } of table.hashes() as Listed[]) {
+    await registerRecipe(world.person("翔"), {
+      title: 料理名,
+      dish_role: dishRoleOf(種類),
+      servings: 2,
+      minutes: Number(時間),
+      ingredients: [{ name: 材料 }],
+      steps: [],
+    });
+  }
+});
+
+When("{condition}で探す", async ({ world, scenario }, condition: Record<string, unknown>) => {
+  const { recipes } = await searchRecipes(world.person("翔"), condition);
+  scenario.found = recipes.map(({ title }) => title);
+});
+
+Then(/^(.+)が見つかる$/, async ({ scenario }, expected: string) => {
+  // 例の並びは、登録した順とも名前の順とも決められないので、順は問わない
+  expect(scenario.found!.toSorted()).toEqual(expected.split("、").toSorted());
+});
 
 When(
   "{person}が{int}人分のレシピ{quoted}を{dishRole}として登録する",
