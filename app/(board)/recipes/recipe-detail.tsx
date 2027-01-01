@@ -5,7 +5,7 @@ import { Icon } from "../icons";
 import { summaryOf } from "./labels";
 import { RecipeArt } from "./recipe-art";
 
-const REGISTERED_VIA: Record<Recipe["registered_via"], string> = { screen: "手入力で登録" };
+const REGISTERED_VIA: Record<Recipe["registered_via"], string> = { screen: "自分で登録" };
 
 type Props = { recipe: Recipe; canEdit: boolean; backHref: string };
 

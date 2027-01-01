@@ -46,6 +46,7 @@ test("手で入力したレシピを登録すると、詳細が出て、一覧�
 
   await expect(detail(page).getByRole("heading", { name: "鶏むね肉の照り焼き" })).toBeVisible();
   await expect(detail(page).getByText("20分・主菜・肉")).toBeVisible();
+  await expect(detail(page).getByText("自分で登録・元のレシピは2人分")).toBeVisible();
   await expect(page.getByRole("row", { name: "鶏むね肉 1/2枚" })).toBeVisible();
   await expect(page.getByText("鶏肉を焼く。")).toBeVisible();
 
