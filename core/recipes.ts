@@ -127,7 +127,7 @@ export type Recipe = {
 
 /** 別の家族のレシピも、存在しないレシピと同じく null にする。あるかどうかも知らせない。 */
 export async function getRecipe(actor: Actor, id: string): Promise<Recipe | null> {
-  if (!z.uuid().safeParse(id).success) return null;
+  if (!isRecipeId(id)) return null;
   const [recipe] = await withActor(
     actor,
     (tx) => tx<Recipe[]>`
@@ -230,3 +230,40 @@ function isDuplicateLink(error: unknown): boolean {
   const { code, constraint_name } = error as { code?: string; constraint_name?: string };
   return code === "23505" && constraint_name === "recipes_source_url_key";
 }
+
+export async function updateRecipe(actor: HumanActor, id: string, input: unknown): Promise<void> {
+  const recipe = parseInput(recipeContent, input);
+  await writeTo(actor, id, () =>
+    reportDuplicateLink(actor, recipe.source_url, async (tx) => {
+      const { count } = await tx`
+        update public.recipes set ${tx(columnsOf(recipe))}, updated_at = now()
+        where household_id = ${actor.householdId} and id = ${id}`;
+      if (count === 0) return 0;
+      await tx`delete from public.recipe_ingredients where recipe_id = ${id}`;
+      await tx`delete from public.recipe_steps where recipe_id = ${id}`;
+      await addDetails(tx, actor.householdId, id, recipe);
+      return count;
+    }),
+  );
+}
+
+export async function deleteRecipe(actor: HumanActor, id: string): Promise<void> {
+  await writeTo(actor, id, () =>
+    withActor(actor, async (tx) => {
+      const { count } = await tx`
+        delete from public.recipes where household_id = ${actor.householdId} and id = ${id}`;
+      return count;
+    }),
+  );
+}
+
+/** write は、変えた件数を返す。RLS が断ったときも0件になるので、あとから読んで理由を分ける。 */
+async function writeTo(actor: HumanActor, id: string, write: () => Promise<number>): Promise<void> {
+  if (isRecipeId(id) && (await write()) > 0) return;
+  throw (await getRecipe(actor, id))
+    ? new AppError("forbidden", "この操作は許可されていません。")
+    : new AppError("invalid", "このレシピは消されています。");
+}
+
+/** 番号の形でない文字を DB に渡すと、「ない」ではなく失敗になる。 */
+const isRecipeId = (id: string) => z.uuid().safeParse(id).success;

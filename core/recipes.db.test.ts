@@ -3,7 +3,7 @@ import { adminDb } from "@/tests/support/admin-db";
 import { TestFamilies, type Role } from "@/tests/support/family";
 import { recipeInput } from "@/tests/support/recipe";
 import type { HumanActor } from "./actor";
-import { getRecipe, registerRecipe, searchRecipes } from "./recipes";
+import { deleteRecipe, getRecipe, registerRecipe, searchRecipes, updateRecipe } from "./recipes";
 
 const families = new TestFamilies();
 let sho: HumanActor;
@@ -261,4 +261,104 @@ describe("レシピを探す", () => {
       issues: [{ path }],
     });
   });
+});
+
+/** sho と同じ家族の、別の人。 */
+async function relative(role: Role): Promise<HumanActor> {
+  const userId = await families.createUser();
+  await families.join(sho.householdId, userId, role);
+  return { kind: "human", userId, householdId: sho.householdId };
+}
+
+describe("レシピを変更する", () => {
+  it("材料と手順も含めて、送った内容に置き換わる", async () => {
+    const { id } = await registerRecipe(sho, recipeInput());
+    const change = {
+      title: "鶏の照り焼き",
+      dish_role: "side",
+      servings: 4,
+      ingredients: [{ name: "鶏もも肉", quantity: 1, unit: "枚", raw_text: "1枚" }],
+      steps: [],
+    };
+    await updateRecipe(sho, id, change);
+    expect(await getRecipe(sho, id)).toEqual({
+      ...change,
+      id,
+      minutes: null,
+      tags: [],
+      source_url: null,
+      registered_via: "screen",
+    });
+  });
+
+  it("変更しても、最初に登録した人は変わらず、変えた時刻が進む", async () => {
+    const { id } = await registerRecipe(sho, recipeInput());
+    const [before] = await recipesOf(sho);
+    await updateRecipe(await relative("editor"), id, recipeInput({ title: "直した" }));
+    const [after] = await recipesOf(sho);
+    expect(after).toMatchObject({ title: "直した", created_by: sho.userId });
+    expect(after!.created_at).toEqual(before!.created_at);
+    expect(after!.updated_at.getTime()).toBeGreaterThan(before!.updated_at.getTime());
+  });
+
+  it("リンクを変えないまま直せて、ほかのレシピのリンクには変えられない", async () => {
+    const first = await registerRecipe(sho, recipeInput({ source_url: "https://example.com/a" }));
+    const second = await registerRecipe(sho, recipeInput({ source_url: "https://example.com/b" }));
+    await updateRecipe(sho, second.id, recipeInput({ source_url: "https://example.com/b" }));
+    await expect(
+      updateRecipe(sho, second.id, recipeInput({ source_url: "https://example.com/a" })),
+    ).rejects.toMatchObject({ existingId: first.id, issues: [{ path: "source_url" }] });
+    expect(await getRecipe(sho, second.id)).toMatchObject({ source_url: "https://example.com/b" });
+  });
+
+  it("誤りがあれば、前の内容のまま残る", async () => {
+    const { id } = await registerRecipe(sho, recipeInput());
+    const before = await getRecipe(sho, id);
+    await expect(updateRecipe(sho, id, recipeInput({ title: "" }))).rejects.toMatchObject({
+      issues: [{ path: "title" }],
+    });
+    expect(await getRecipe(sho, id)).toEqual(before);
+  });
+});
+
+describe("レシピを消す", () => {
+  it("材料と手順も一緒に消え、ほかのレシピは残る", async () => {
+    const { id } = await registerRecipe(sho, recipeInput());
+    const other = await registerRecipe(sho, recipeInput({ source_url: undefined }));
+    await deleteRecipe(sho, id);
+    expect(await getRecipe(sho, id)).toBeNull();
+    expect(await getRecipe(sho, other.id)).toMatchObject({ steps: [{}, {}] });
+    const left = await adminDb`
+      select recipe_id from public.recipe_ingredients where recipe_id = ${id}
+      union all select recipe_id from public.recipe_steps where recipe_id = ${id}`;
+    expect(left).toHaveLength(0);
+  });
+});
+
+describe("変更や削除ができないとき", () => {
+  const ATTEMPTS: [string, (actor: HumanActor, id: string) => Promise<void>][] = [
+    ["変更", (actor, id) => updateRecipe(actor, id, recipeInput({ title: "書き換え" }))],
+    ["削除", deleteRecipe],
+  ];
+
+  it.each(ATTEMPTS)("「見るだけ」の人の%sは、権限がないと知らせる", async (_, attempt) => {
+    const { id } = await registerRecipe(sho, recipeInput());
+    await expect(attempt(await relative("viewer"), id)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect(await getRecipe(sho, id)).toMatchObject({ title: "豚の生姜焼き" });
+  });
+
+  it.each(ATTEMPTS)(
+    "消されたレシピと別の家族のレシピの%sは、同じ案内にする",
+    async (_, attempt) => {
+      const gone = { code: "invalid", message: "このレシピは消されています。" };
+      const { id } = await registerRecipe(sho, recipeInput());
+      await expect(attempt(await person(), id)).rejects.toMatchObject(gone);
+      expect(await getRecipe(sho, id)).toMatchObject({ title: "豚の生姜焼き" });
+      for (const unknown of [crypto.randomUUID(), "abc"]) {
+        await expect(attempt(sho, unknown)).rejects.toMatchObject(gone);
+      }
+    },
+  );
 });

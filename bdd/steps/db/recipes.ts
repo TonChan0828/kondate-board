@@ -2,10 +2,16 @@ import { expect } from "@playwright/test";
 import { defineParameterType, type DataTable } from "playwright-bdd";
 import { dishRoleOf } from "@/bdd/steps/shared/parameters";
 import type { HumanActor } from "@/core/actor";
-import type { DishRole } from "@/core/meal-plan";
-import { DuplicateLinkError, registerRecipe, searchRecipes } from "@/core/recipes";
+import { getMealPlan, type DishRole } from "@/core/meal-plan";
+import {
+  deleteRecipe,
+  DuplicateLinkError,
+  registerRecipe,
+  searchRecipes,
+  updateRecipe,
+} from "@/core/recipes";
 import { recipeInput } from "@/tests/support/recipe";
-import { Given, Then, When } from "./fixtures";
+import { Given, Then, When, type World } from "./fixtures";
 
 /** 画面の検索欄は1つなので、料理名も材料も同じ欄に入れる。 */
 defineParameterType({
@@ -53,6 +59,47 @@ When(
     await registerRecipe(world.person(who), recipe);
   },
 );
+
+const idOf = async (actor: HumanActor, title: string): Promise<string> =>
+  (await searchRecipes(actor, {})).recipes.find((recipe) => recipe.title === title)!.id;
+
+async function addRecipe(world: World, title: string): Promise<string> {
+  return (await registerRecipe(world.person("翔"), recipeInput({ title }))).id;
+}
+
+Given("{quoted}にレシピ{quoted}がある", async ({ world, scenario }, _: string, title: string) => {
+  scenario.recipeId = await addRecipe(world, title);
+});
+
+When(
+  "{person}が料理名を{quoted}に直す",
+  async ({ world, scenario }, who: string, title: string) => {
+    await updateRecipe(world.person(who), scenario.recipeId!, recipeInput({ title }));
+  },
+);
+
+Given(
+  "{date}の献立に、レシピ{quoted}を使っている",
+  async ({ world, families }, date: string, title: string) => {
+    const recipeId = await addRecipe(world, title);
+    await families.addMeal(world.household("わが家"), { date, name: title, recipeId });
+  },
+);
+
+When("{person}がレシピ{quoted}を消す", async ({ world }, who: string, title: string) => {
+  const actor = world.person(who);
+  await deleteRecipe(actor, await idOf(actor, title));
+});
+
+Then("{date}の献立は{quoted}のままである", async ({ world }, date: string, title: string) => {
+  const { days } = await getMealPlan(world.person("翔"), { from: date, to: date });
+  expect(days).toMatchObject([{ date, dishes: [{ name: title }] }]);
+  expect(days[0]!.dishes).toHaveLength(1);
+});
+
+Then("レシピ一覧に{quoted}はない", async ({ world }, title: string) => {
+  expect(await titlesOf(world.person("翔"))).not.toContain(title);
+});
 
 Then("レシピ一覧に{quoted}が出る", async ({ world }, title: string) => {
   expect(await titlesOf(world.person("翔"))).toContain(title);

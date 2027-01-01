@@ -14,6 +14,14 @@ defineParameterType({
   transformer: (name: string) => name,
 });
 
+// シナリオは年を省いて書く。献立の例は、どれも2026年の年末
+defineParameterType({
+  name: "date",
+  regexp: /(\d+)月(\d+)日/,
+  transformer: (month: string, day: string) =>
+    `2026-${month.padStart(2, "0")}-${day.padStart(2, "0")}`,
+});
+
 const DISH_ROLES: Record<string, DishRole> = { 主菜: "main", 副菜: "side", 汁物: "soup" };
 
 export function dishRoleOf(word: string): DishRole {
