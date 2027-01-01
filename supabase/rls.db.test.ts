@@ -233,19 +233,20 @@ describe("提案する", () => {
   });
 });
 
-describe("家族を2つ持つ人", () => {
-  it("つないだ AI やキーには、決めた家族だけが見える", async () => {
+describe("1人が入れる家族は1つだけ", () => {
+  it("今の家族を抜けるまで、2つ目の家族には入れない", async () => {
     const userId = await families.createUser();
-    await families.join(ours, userId, "owner");
-    await families.join(theirs, userId, "owner");
-    const names = async (actor: Actor) =>
-      (await withActor(actor, (tx) => tx`select dish_name from public.meal_entries`))
-        .map(({ dish_name }) => dish_name)
-        .sort();
+    await families.join(ours, userId, "viewer");
+    await expect(families.join(theirs, userId, "viewer")).rejects.toMatchObject({ code: "23505" });
 
-    expect(await names({ kind: "human", userId })).toEqual(["うちのカレー", "隣のカレー"]);
-    const key = { ...(actors["管理者のAPIキー"] as ExternalActor), userId, householdId: theirs };
-    expect(await names(key)).toEqual(["隣のカレー"]);
+    await families.leave(ours, userId);
+    await families.join(theirs, userId, "viewer");
+    await families.leave(theirs, userId);
+  });
+
+  it("つないだ AI やキーに決めた家族が本人の家族と違えば、何も見えない", async () => {
+    const key = { ...(actors["管理者のAPIキー"] as ExternalActor), householdId: theirs };
+    expect(await withActor(key, (tx) => tx`select id from public.meal_entries`)).toHaveLength(0);
   });
 });
 

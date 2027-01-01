@@ -56,21 +56,14 @@ describe("APIキーを発行する", () => {
     expect(JSON.stringify(rows)).not.toContain(keys![0]);
   });
 
-  it("家族を2つ持つ人なら、どちらかを指定するまで発行しない", async () => {
+  it("家族に入っていない人には発行しない", async () => {
     const userId = await families.createUser();
-    const [first, second] = [await families.createHousehold(), await families.createHousehold()];
-    await families.join(first, userId);
-    await families.join(second, userId);
-    const args = ["--email", emailOf(userId), "--name", "Muse", "--access", "read"];
-
-    const refused = await issue(...args);
-    expect(refused.code).toBe(1);
-    expect(refused.stderr).toContain(first);
-    expect(refused.stderr).toContain(second);
+    const { code, stdout } = await issue(
+      ...["--email", emailOf(userId), "--name", "Muse", "--access", "read"],
+    );
+    expect(code).toBe(1);
+    expect(stdout).not.toContain("kdt_");
     expect(await keysOf(userId)).toEqual([]);
-
-    expect((await issue(...args, "--household", second)).code).toBe(0);
-    expect(await keysOf(userId)).toMatchObject([{ household_id: second, access: "read" }]);
   });
 
   it("知らない利用者には発行しない", async () => {
