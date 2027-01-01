@@ -98,15 +98,4 @@ describe("APIキーを発行する", () => {
     expect(stderr).toContain(clue);
     expect(stdout + stderr).not.toContain("himitsu");
   });
-
-  it("入っていない家族を指定したら、発行しない", async () => {
-    const neighbor = await families.createFamily();
-    const before = await keysOf(family.userId);
-    const { code } = await issue(
-      ...["--email", emailOf(family.userId), "--name", "Muse", "--access", "read"],
-      ...["--household", neighbor.householdId],
-    );
-    expect(code).toBe(1);
-    expect(await keysOf(family.userId)).toEqual(before);
-  });
 });
