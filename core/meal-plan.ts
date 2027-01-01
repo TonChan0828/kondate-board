@@ -30,6 +30,7 @@ export const mealPlanQuery = z
 
 export const mealType = z.enum(["breakfast", "lunch", "dinner"]);
 export const dishRole = z.enum(["main", "side", "soup"]);
+export type DishRole = z.infer<typeof dishRole>;
 
 export const mealPlan = z.object({
   days: z.array(

@@ -28,6 +28,16 @@ export const isoDate = z.iso
 
 export const STORABLE_ERROR = { error: "保存できない文字が含まれています" };
 
+const SMALLINT_MAX = 32_767;
+
+/** 人数や分など、1以上の整数。missing は、書かれていないときの文。 */
+export function count(missing = "数を入れてください") {
+  return z
+    .int({ error: ({ input }) => (input === undefined ? missing : "整数にしてください") })
+    .positive({ error: "1以上にしてください" })
+    .max(SMALLINT_MAX, { error: `${SMALLINT_MAX}以下にしてください` });
+}
+
 /** 前後の空白を除いた、1文字以上の文字列。 */
 export function text(max: number) {
   return z

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor, ExternalActor } from "@/core/actor";
 import { connection } from "@/lib/db/client";
 import { withActor, type Tx } from "@/lib/db/with-actor";
@@ -39,10 +39,10 @@ beforeAll(async () => {
     access: "propose",
     ...change,
   });
-  actors["管理者"] = { kind: "human", userId: family.userId };
-  actors["編集者"] = { kind: "human", userId: editor };
-  actors["見るだけの人"] = { kind: "human", userId: viewer };
-  actors["部外者"] = { kind: "human", userId: neighbor.userId };
+  actors["管理者"] = { kind: "human", userId: family.userId, householdId: ours };
+  actors["編集者"] = { kind: "human", userId: editor, householdId: ours };
+  actors["見るだけの人"] = { kind: "human", userId: viewer, householdId: ours };
+  actors["部外者"] = { kind: "human", userId: neighbor.userId, householdId: theirs };
   actors["管理者がつないだMCP"] = external(family.userId);
   actors["管理者のAPIキー"] = external(family.userId, { source: "api", clientId: "api:1" });
   actors["読み取りだけのAPIキー"] = external(family.userId, {
@@ -233,6 +233,102 @@ describe("提案する", () => {
   });
 });
 
+describe("レシピを書く", () => {
+  let mine: string;
+  beforeEach(async () => {
+    mine = await families.addRecipe(ours, "書き換えるレシピ");
+    await adminDb`insert into public.recipe_ingredients (household_id, recipe_id, position, name)
+      values (${ours}, ${mine}, 0, '玉ねぎ')`;
+    await adminDb`insert into public.recipe_steps (household_id, recipe_id, position, body)
+      values (${ours}, ${mine}, 0, '炒める。')`;
+  });
+  afterEach(async () => {
+    await adminDb`delete from public.recipes
+      where household_id in (${ours}, ${theirs}) and id not in (${ownRecipe}, ${theirRecipe})`;
+  });
+
+  const recipe = (who: Who, change: Record<string, unknown> = {}) => ({
+    household_id: ours,
+    created_by: actors[who].userId,
+    title: "新しいレシピ",
+    dish_role: "main",
+    servings: 2,
+    ...change,
+  });
+  const addRecipe = (who: Who, change?: Record<string, unknown>) =>
+    outcome(as(who, (tx) => tx`insert into public.recipes ${tx(recipe(who, change))}`));
+  const addIngredient = (who: Who, change: Record<string, unknown> = {}) =>
+    as(who, (tx) => {
+      const row = { household_id: ours, recipe_id: mine, position: 1, name: "しょうが", ...change };
+      return tx`insert into public.recipe_ingredients ${tx(row)}`;
+    });
+  const addStep = (who: Who) =>
+    as(
+      who,
+      (tx) => tx`insert into public.recipe_steps (household_id, recipe_id, position, body)
+        values (${ours}, ${mine}, 1, '盛り付ける。')`,
+    );
+
+  it.each<[Who, boolean]>([
+    ["管理者", true],
+    ["編集者", true],
+    ["見るだけの人", false],
+    ["部外者", false],
+    ["管理者がつないだMCP", false],
+    ["管理者のAPIキー", false],
+  ])("%s が書けるか: %s", async (who, allowed) => {
+    const expected = allowed ? "できた" : "拒否";
+    expect(await addRecipe(who)).toBe(expected);
+    expect(await outcome(addIngredient(who))).toBe(expected);
+    expect(await outcome(addStep(who))).toBe(expected);
+
+    for (const table of ["recipe_ingredients", "recipe_steps"]) {
+      const removed = await as(
+        who,
+        (tx) => tx`delete from public.${tx(table)} where recipe_id = ${mine}`,
+      );
+      expect(removed.count, table).toBe(allowed ? 2 : 0);
+    }
+    const changed = await as(
+      who,
+      (tx) => tx`update public.recipes set title = '変えた' where id = ${mine}`,
+    );
+    expect(changed.count).toBe(allowed ? 1 : 0);
+    const removed = await as(who, (tx) => tx`delete from public.recipes where id = ${mine}`);
+    expect(removed.count).toBe(allowed ? 1 : 0);
+  });
+
+  it.each<[Who, number]>([
+    ["見るだけの人", 1],
+    ["管理者がつないだMCP", 1],
+    ["管理者のAPIキー", 1],
+    ["部外者", 0],
+  ])("%s に見える材料と手順は%d件", async (who, count) => {
+    expect(await as(who, (tx) => tx`select 1 from public.recipe_ingredients`)).toHaveLength(count);
+    expect(await as(who, (tx) => tx`select 1 from public.recipe_steps`)).toHaveLength(count);
+  });
+
+  it.each<[string, () => Record<string, unknown>]>([
+    ["別の家族のレシピ", () => ({ household_id: theirs })],
+    ["ほかの人が登録したように見せるレシピ", () => ({ created_by: actors["編集者"].userId })],
+    ["登録方法を自分で決めたレシピ", () => ({ registered_via: "screen" })],
+  ])("管理者でも、%sは追加できない", async (_, change) => {
+    expect(await addRecipe("管理者", change())).toBe("拒否");
+  });
+
+  it("自分の家族のレシピを、別の家族へ移せない", async () => {
+    const move = as("管理者", (tx) => tx`update public.recipes set household_id = ${theirs}`);
+    expect(await outcome(move)).toBe("拒否");
+  });
+
+  it("別の家族のレシピに、材料を付けられない", async () => {
+    await expect(addIngredient("管理者", { recipe_id: theirRecipe })).rejects.toMatchObject({
+      code: "23503",
+    });
+    expect(await outcome(addIngredient("管理者", { household_id: theirs }))).toBe("拒否");
+  });
+});
+
 describe("買い物リスト", () => {
   const list = () => ({ household_id: ours, start_date: "2026-12-28", end_date: "2026-12-30" });
 
@@ -315,6 +411,8 @@ describe("相手を決める前の接続", () => {
   it.each([
     "meal_entries",
     "recipes",
+    "recipe_ingredients",
+    "recipe_steps",
     "meal_proposals",
     "shopping_lists",
     "api_keys",

@@ -17,7 +17,7 @@ export async function householdForAi(userId: string): Promise<AiHousehold | null
   const householdId = await resolveHousehold(userId);
   if (!householdId) return null;
   const [household] = await withActor(
-    { kind: "human", userId },
+    { kind: "human", userId, householdId },
     (tx) => tx<AiHousehold[]>`
       select id, name, private.can_edit(id) as "canPropose"
       from public.households where id = ${householdId}`,
