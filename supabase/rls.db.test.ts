@@ -233,6 +233,52 @@ describe("提案する", () => {
   });
 });
 
+describe("買い物リスト", () => {
+  const list = () => ({ household_id: ours, start_date: "2026-12-28", end_date: "2026-12-30" });
+
+  beforeEach(async () => {
+    await adminDb`delete from public.shopping_lists where household_id in (${ours}, ${theirs})`;
+    await adminDb`insert into public.shopping_lists ${adminDb(list())}`;
+  });
+
+  it.each<[Who, boolean, boolean]>([
+    ["管理者", true, true],
+    ["編集者", true, true],
+    ["見るだけの人", true, false],
+    ["部外者", false, false],
+    ["管理者がつないだMCP", false, false],
+    ["管理者のAPIキー", false, false],
+  ])("%s が見えるか: %s、書けるか: %s", async (who, visible, writable) => {
+    const seen = await as(who, (tx) => tx`select id from public.shopping_lists`);
+    expect(seen).toHaveLength(visible ? 1 : 0);
+
+    const add = as(who, (tx) => tx`insert into public.shopping_lists ${tx(list())}`);
+    expect(await outcome(add)).toBe(writable ? "できた" : "拒否");
+    const changed = await as(
+      who,
+      (tx) => tx`update public.shopping_lists set end_date = '2026-12-31'`,
+    );
+    expect(changed.count).toBe(writable ? 2 : 0);
+    const removed = await as(who, (tx) => tx`delete from public.shopping_lists`);
+    expect(removed.count).toBe(writable ? 2 : 0);
+  });
+
+  it("自分の家族のリストを、別の家族へ移せない", async () => {
+    const move = as(
+      "管理者",
+      (tx) => tx`update public.shopping_lists set household_id = ${theirs}`,
+    );
+    expect(await outcome(move)).toBe("拒否");
+  });
+
+  it("終わりの日が、始まりの日より前のリストは作れない", async () => {
+    const reversed = { ...list(), end_date: "2026-12-27" };
+    await expect(
+      as("管理者", (tx) => tx`insert into public.shopping_lists ${tx(reversed)}`),
+    ).rejects.toMatchObject({ code: "23514" });
+  });
+});
+
 describe("1人が入れる家族は1つだけ", () => {
   it("今の家族を抜けるまで、2つ目の家族には入れない", async () => {
     const userId = await families.createUser();
@@ -266,13 +312,17 @@ describe("あとから足す関数", () => {
 });
 
 describe("相手を決める前の接続", () => {
-  it.each(["meal_entries", "recipes", "meal_proposals", "api_keys", "household_members"])(
-    "%s を読めない",
-    async (table) => {
-      const sql = connection();
-      expect(await outcome(sql`select 1 from ${sql(`public.${table}`)}`.execute())).toBe("拒否");
-    },
-  );
+  it.each([
+    "meal_entries",
+    "recipes",
+    "meal_proposals",
+    "shopping_lists",
+    "api_keys",
+    "household_members",
+  ])("%s を読めない", async (table) => {
+    const sql = connection();
+    expect(await outcome(sql`select 1 from ${sql(`public.${table}`)}`.execute())).toBe("拒否");
+  });
 
   it("相手の権限は、次の処理に残らない", async () => {
     await as("管理者", (tx) => tx`select 1`);

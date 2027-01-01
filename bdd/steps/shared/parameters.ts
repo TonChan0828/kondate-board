@@ -6,3 +6,9 @@ defineParameterType({
   regexp: /「([^」]*)」/,
   transformer: (text: string) => text,
 });
+
+defineParameterType({
+  name: "person",
+  regexp: /翔|さくら|けんた|田中/,
+  transformer: (name: string) => name,
+});
