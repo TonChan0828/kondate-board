@@ -19,15 +19,21 @@ const CHOICE =
 const ADD_ROW =
   "border-brand text-brand flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 text-sm font-bold";
 
-const NOT_SENT = "保存できませんでした。通信を確かめて、もう一度お試しください。";
+// 返事が届かなかっただけで、保存されていることもある。新しい登録は、送り直すと2つできる
+const NOT_CONFIRMED = "保存できたかどうかを確かめられませんでした。";
+const NOT_SENT = {
+  register: `${NOT_CONFIRMED}別のタブで一覧を開き、まだなければ、もう一度お試しください。`,
+  update: `${NOT_CONFIRMED}通信を確かめて、もう一度お試しください。`,
+};
 
 type Props = { id: string | null; householdId: string; initial: RecipeDraft };
 
 export function RecipeForm({ id, householdId, initial }: Props) {
   const router = useRouter();
   const [draft, setDraft] = useState(initial);
-  const { failure, setFailure, failedTimes, isSending, send } = useSend(NOT_SENT, (saved) =>
-    router.push(`/recipes/${saved}`),
+  const { failure, setFailure, failedTimes, isSending, send } = useSend(
+    id === null ? NOT_SENT.register : NOT_SENT.update,
+    (saved) => router.push(`/recipes/${saved}`),
   );
   const form = useFocusOnFailure<HTMLFormElement>(failedTimes);
 

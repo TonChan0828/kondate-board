@@ -132,7 +132,7 @@ test("送っているあいだは、もう一度押しても登録は1つだけ"
   expect(await recipesIn(householdId)).toHaveLength(1);
 });
 
-test("送信に失敗しても、入力した内容は残り、もう一度送れる", async ({
+test("通信が切れたら、登録できたかわからないと伝える。入力した内容は残り、もう一度送れる", async ({
   page,
   families,
   baseURL,
@@ -143,7 +143,9 @@ test("送信に失敗しても、入力した内容は残り、もう一度送�
   await field(page, "何人分").fill("2");
   await page.route("**/add**", (route) => route.abort());
   await save(page).click();
-  await expect(page.getByRole("alert").filter({ hasText: "保存できませんでした" })).toBeFocused();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "保存できたかどうかを確かめられませんでした" }),
+  ).toBeFocused();
   await expect(field(page, "料理名")).toHaveValue("カレー");
   await expect(field(page, "料理名")).toBeEnabled();
 
