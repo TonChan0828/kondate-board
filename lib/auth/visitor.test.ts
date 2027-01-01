@@ -59,14 +59,24 @@ describe("画面を開いた人を特定する", () => {
 describe("AI が、受け取ったトークンでログインしたように見せたとき", () => {
   // 認証サーバーは、AI のトークンでも本人として答える
   it.each([
-    ["番号がある", { client_id: "33333333-3333-4333-8333-333333333333" }],
-    ["番号が空", { client_id: "" }],
-  ])("%s トークンなら、ログインしていないものとして扱い、記録を残す", async (_, extra) => {
-    auth.getClaims.mockResolvedValue(claims(extra));
-    expect(await identifyVisitor()).toEqual({ state: "logged-out" });
-    expect(householdOf).not.toHaveBeenCalled();
-    expect(logs).toHaveLength(1);
-  });
+    [
+      "番号がある",
+      { client_id: "33333333-3333-4333-8333-333333333333" },
+      "33333333-3333-4333-8333-333333333333",
+    ],
+    ["番号が空", { client_id: "" }, "ai_token_as_login"],
+    ["番号の形が違う", { client_id: "himitsu" }, "ai_token_as_login"],
+  ])(
+    "%s トークンなら、ログインしていないものとして扱い、記録を残す",
+    async (_, extra, recorded) => {
+      auth.getClaims.mockResolvedValue(claims(extra));
+      expect(await identifyVisitor()).toEqual({ state: "logged-out" });
+      expect(householdOf).not.toHaveBeenCalled();
+      expect(logs).toHaveLength(1);
+      expect(JSON.stringify(logs)).toContain(recorded);
+      expect(JSON.stringify(logs)).not.toContain("himitsu");
+    },
+  );
 
   it("トークンの中身を確かめられなければ、本人とみなさない", async () => {
     auth.getClaims.mockResolvedValue({ data: null, error: new AuthInvalidJwtError("himitsu") });

@@ -3,6 +3,7 @@ import type { Recipe } from "@/core/recipes";
 import type { Visitor } from "@/lib/auth/visitor";
 import { Board } from "../board";
 import { Icon } from "../icons";
+import { read } from "../read";
 import { listHref, type ListParams } from "./list-params";
 import { RecipeDetail } from "./recipe-detail";
 import { loadRecipes, RecipeList } from "./recipe-list";
@@ -16,7 +17,7 @@ type Props = {
 /** PC では一覧と詳細を並べる。スマホでは、レシピを選ぶまでは一覧、選んだら詳細だけを出す。 */
 export async function RecipeBrowser({ visitor, params, recipe }: Props) {
   const { canEdit } = visitor.household;
-  const found = await loadRecipes(visitor.actor, params);
+  const found = await read("/recipes", () => loadRecipes(visitor.actor, params));
   // 詳細を開いているあいだは、料理名のほうを画面の見出しにする
   const Title = recipe ? "p" : "h1";
   return (

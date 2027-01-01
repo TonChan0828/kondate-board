@@ -4,6 +4,7 @@ import { getRecipe } from "@/core/recipes";
 import { identifyVisitor } from "@/lib/auth/visitor";
 import { Board } from "../../../board";
 import { NotReady } from "../../../not-ready";
+import { read } from "../../../read";
 import { draftOf } from "../../draft";
 import { ReadOnly } from "../../read-only";
 import { RecipeForm } from "../../recipe-form";
@@ -17,7 +18,7 @@ export default async function EditRecipePage({ params }: { params: Promise<{ id:
   if (visitor.state !== "ready") {
     return <NotReady visitor={visitor} next={`/recipes/${encodeURIComponent(id)}/edit`} />;
   }
-  const recipe = await getRecipe(visitor.actor, id);
+  const recipe = await read("/recipes/[id]/edit", () => getRecipe(visitor.actor, id));
   if (!recipe) notFound();
   if (!visitor.household.canEdit) return <ReadOnly current="recipes" />;
   return (

@@ -1,5 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
+import { z } from "zod";
 import type { HumanActor } from "@/core/actor";
 import { logFailure } from "@/lib/log";
 import { createSessionClient } from "@/lib/supabase/server";
@@ -26,7 +27,8 @@ export const identifyVisitor = cache(async (): Promise<Visitor> => {
     if (tokenError && isTemporary(tokenError)) return unavailable(tokenError);
     if (!token) return { state: "logged-out" };
     if ("client_id" in token.claims) {
-      logFailure("visitor", { code: "ai_token_as_login" }, "warn");
+      const ai = z.uuid().safeParse(token.claims.client_id).data ?? "";
+      logFailure("visitor", { code: `ai_token_as_login ${ai}`.trim() }, "warn");
       return { state: "logged-out" };
     }
 
