@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { parseAmount } from "@/core/ingredient-amount";
 import { RECIPE_TAGS } from "@/core/recipe-tags";
 import { Icon } from "../icons";
@@ -13,7 +13,7 @@ import { useFocusOnFailure, useSend } from "./use-send";
 
 // 16px より小さいと、iPhone では欄に触れたときに画面が拡大される
 const INPUT =
-  "min-h-12 w-full text-base min-w-0 rounded-xl border border-slate-500 bg-white px-3.5 aria-[invalid=true]:border-red-700";
+  "min-h-12 w-full scroll-mb-48 text-base min-w-0 rounded-xl border border-slate-500 bg-white px-3.5 aria-[invalid=true]:border-red-700";
 const CHOICE =
   "has-checked:border-brand has-checked:bg-brand/5 flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-500 px-3 text-sm font-bold";
 const ADD_ROW =
@@ -210,6 +210,7 @@ function Ingredients({
 }: RowsProps<RecipeDraft["ingredients"][number]>) {
   const replace = (index: number, part: Partial<(typeof rows)[number]>) =>
     onChange(rows.map((row, i) => (i === index ? { ...row, ...part } : row)));
+  const addButton = useRef<HTMLButtonElement>(null);
   return (
     <fieldset>
       <legend className="mb-1.5 text-sm font-bold">材料</legend>
@@ -242,7 +243,8 @@ function Ingredients({
                 />
                 <RemoveRow
                   label={`${label}を外す`}
-                  onClick={() => onChange(rows.filter((_, i) => i !== index))}
+                  addButton={index === rows.length - 1 ? addButton : undefined}
+                  onRemove={() => onChange(rows.filter((_, i) => i !== index))}
                 />
               </div>
               <Problem id={`${label}-problem`}>{rowProblem}</Problem>
@@ -257,6 +259,7 @@ function Ingredients({
       </ul>
       <Problem id="ingredients-problem">{problem}</Problem>
       <button
+        ref={addButton}
         type="button"
         onClick={() => onChange([...rows, { name: "", amount: "" }])}
         className={`mt-2.5 ${ADD_ROW}`}
@@ -269,6 +272,7 @@ function Ingredients({
 }
 
 function Steps({ rows, problem, problemIn, onChange }: RowsProps<string>) {
+  const addButton = useRef<HTMLButtonElement>(null);
   return (
     <fieldset>
       <legend className="mb-1.5 text-sm font-bold">作り方</legend>
@@ -292,7 +296,8 @@ function Steps({ rows, problem, problemIn, onChange }: RowsProps<string>) {
                 />
                 <RemoveRow
                   label={`${label}を外す`}
-                  onClick={() => onChange(rows.filter((_, i) => i !== index))}
+                  addButton={index === rows.length - 1 ? addButton : undefined}
+                  onRemove={() => onChange(rows.filter((_, i) => i !== index))}
                 />
               </div>
               <Problem id={`${label}-problem`}>{rowProblem}</Problem>
@@ -301,7 +306,12 @@ function Steps({ rows, problem, problemIn, onChange }: RowsProps<string>) {
         })}
       </ol>
       <Problem id="steps-problem">{problem}</Problem>
-      <button type="button" onClick={() => onChange([...rows, ""])} className={`mt-2.5 ${ADD_ROW}`}>
+      <button
+        ref={addButton}
+        type="button"
+        onClick={() => onChange([...rows, ""])}
+        className={`mt-2.5 ${ADD_ROW}`}
+      >
         <Icon name="plus" className="size-4" />
         手順を足す
       </button>
@@ -309,12 +319,22 @@ function Steps({ rows, problem, problemIn, onChange }: RowsProps<string>) {
   );
 }
 
-function RemoveRow({ label, onClick }: { label: string; onClick: () => void }) {
+type RemoveRowProps = {
+  label: string;
+  /** 最後の行は、外すとこのボタンごと消える。操作の続きから始められるように、移る先を渡す。 */
+  addButton?: RefObject<HTMLButtonElement | null>;
+  onRemove: () => void;
+};
+
+function RemoveRow({ label, addButton, onRemove }: RemoveRowProps) {
   return (
     <button
       type="button"
       aria-label={label}
-      onClick={onClick}
+      onClick={() => {
+        addButton?.current?.focus();
+        onRemove();
+      }}
       className="text-brand grid size-12 shrink-0 place-items-center rounded-xl"
     >
       <Icon name="close" />

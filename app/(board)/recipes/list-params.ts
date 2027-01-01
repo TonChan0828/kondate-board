@@ -1,5 +1,5 @@
 const FIELDS = ["q", "dish_role", "max_minutes", "tag"] as const;
-const MAX_PAGES = 20;
+export const MAX_PAGES = 20;
 
 export type ListQuery = Partial<Record<(typeof FIELDS)[number], string>>;
 export type ListParams = { query: ListQuery; pages: number };
@@ -13,8 +13,8 @@ export function readListParams(params: SearchParams): ListParams {
     if (typeof value === "string" && value) query[field] = value;
   }
   const pages = Number(params.pages);
-  const isValid = Number.isInteger(pages) && pages >= 1 && pages <= MAX_PAGES;
-  return { query, pages: isValid ? pages : 1 };
+  const isValid = Number.isInteger(pages) && pages >= 1;
+  return { query, pages: isValid ? Math.min(pages, MAX_PAGES) : 1 };
 }
 
 /** 条件を変えたリンク。条件が変われば、最初のページから見せる。 */

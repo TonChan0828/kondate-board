@@ -22,7 +22,7 @@ export default defineConfig({
         ...shared,
         test: {
           name: "unit",
-          include: ["{app,core,lib,scripts}/**/*.test.{ts,tsx}"],
+          include: ["{app,core,lib,scripts}/**/*.test.{ts,tsx}", "proxy.test.ts"],
           exclude: ["**/*.db.test.ts"],
         },
       },

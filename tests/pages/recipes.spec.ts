@@ -231,6 +231,75 @@ test("50件を超えたら、続きを足して見られる", async ({ page, fam
   await expect(page.getByRole("link", { name: "もっと見る" })).toHaveCount(0);
 });
 
+test("見せられる上限まで出したら、続きの代わりに絞り込みを勧める", async ({
+  page,
+  families,
+  baseURL,
+}) => {
+  const { householdId } = await logIn(page, families, baseURL!);
+  await adminDb`
+    insert into public.recipes (household_id, title, dish_role, servings)
+    select ${householdId}, '料理' || n, 'main', 2 from generate_series(1, 1001) as n`;
+  await page.goto("/recipes?pages=20");
+  await expect(list(page).getByRole("listitem")).toHaveCount(1000);
+  await expect(page.getByText("条件を足して絞り込んでください")).toBeVisible();
+  await expect(page.getByRole("link", { name: "もっと見る" })).toHaveCount(0);
+});
+
+test("スマホで、直す欄が下のボタンに隠れない", async ({ page, families, baseURL }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await logIn(page, families, baseURL!);
+  await page.goto("/add?tab=recipe");
+  await field(page, "料理名").fill("カレー");
+  await field(page, "何人分").fill("2");
+  await field(page, "材料1の分量").fill("少々");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.keyboard.press("Enter");
+  await expect(field(page, "材料1の名前")).toBeFocused();
+  await expect(async () => {
+    const isOnTop = await field(page, "材料1の名前").evaluate((input) => {
+      const { left, top, width, height } = input.getBoundingClientRect();
+      return document.elementFromPoint(left + width / 2, top + height / 2) === input;
+    });
+    expect(isOnTop).toBe(true);
+  }).toPass({ timeout: 3_000 });
+});
+
+test("キーボードで消す確認を開いて閉じても、行を外しても、操作の続きから始められる", async ({
+  page,
+  families,
+  baseURL,
+}) => {
+  const member = await logIn(page, families, baseURL!);
+  const { id } = await add(member, { ingredients: [{ name: "塩" }], steps: [] });
+  await page.goto(`/recipes/${id}/edit`);
+  const remove = page.getByRole("button", { name: "このレシピを消す" });
+  await remove.press("Enter");
+  const question = page.getByRole("group", { name: /このレシピを消しますか/ });
+  await expect(question.getByRole("button", { name: "やめる" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(remove).toBeFocused();
+
+  await page.getByRole("button", { name: "材料1を外す" }).press("Enter");
+  await expect(page.getByRole("button", { name: "材料を足す" })).toBeFocused();
+});
+
+test("消す途中で通信が切れたら、消えたかどうかわからないと伝える", async ({
+  page,
+  families,
+  baseURL,
+}) => {
+  const member = await logIn(page, families, baseURL!);
+  const { id } = await add(member);
+  await page.goto(`/recipes/${id}/edit`);
+  await page.route("**/edit**", (route) => route.abort());
+  await page.getByRole("button", { name: "このレシピを消す" }).click();
+  await page.getByRole("button", { name: "消す", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "消せたかどうかを確かめられませんでした" }),
+  ).toBeFocused();
+});
+
 test("レシピを直して、消せる", async ({ page, families, baseURL }) => {
   const member = await logIn(page, families, baseURL!);
   const { id } = await add(member);

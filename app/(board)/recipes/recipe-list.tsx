@@ -1,27 +1,18 @@
 import Link from "next/link";
 import { AppError } from "@/core/errors";
 import type { Actor } from "@/core/actor";
-import { searchRecipes, type RecipeList as Found } from "@/core/recipes";
+import { RECIPES_PER_PAGE, searchRecipes, type RecipeList as Found } from "@/core/recipes";
 import { Icon } from "../icons";
 import { summaryOf } from "./labels";
-import { listHref, type ListParams, type ListQuery } from "./list-params";
+import { listHref, MAX_PAGES, type ListParams, type ListQuery } from "./list-params";
 import { RecipeArt } from "./recipe-art";
-
-const PAGE_SIZE = 50;
 
 type Loaded = Found & { problem?: string };
 
 export async function loadRecipes(actor: Actor, { query, pages }: ListParams): Promise<Loaded> {
   try {
-    const found = await Promise.all(
-      Array.from({ length: pages }, (_, page) =>
-        searchRecipes(actor, { ...query, offset: page * PAGE_SIZE }),
-      ),
-    );
-    return {
-      recipes: found.flatMap(({ recipes }) => recipes),
-      has_more: found.at(-1)!.has_more,
-    };
+    // ページごとに分けて読むと、そのあいだに登録されたとき、重複や抜けが出る
+    return await searchRecipes(actor, query, pages * RECIPES_PER_PAGE);
   } catch (error) {
     // 条件は URL に手で書けるので、誤っていても画面は出す
     if (!(error instanceof AppError)) throw error;
@@ -64,7 +55,12 @@ export function RecipeList({ found, params, selectedId, canEdit }: Props) {
       ) : (
         <Empty isFiltered={Object.keys(params.query).length > 0} canEdit={canEdit} />
       )}
-      {has_more && (
+      {has_more && params.pages >= MAX_PAGES && (
+        <p className="mt-5 text-center text-sm">
+          これより先は出せません。条件を足して絞り込んでください。
+        </p>
+      )}
+      {has_more && params.pages < MAX_PAGES && (
         <Link
           href={listHref(params, { pages: params.pages + 1 })}
           scroll={false}

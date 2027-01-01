@@ -29,7 +29,10 @@ export function useFocusOnFailure<Area extends HTMLElement>(failedTimes: number)
   useEffect(() => {
     if (failedTimes === 0) return;
     const field = area.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-    (field ?? area.current?.querySelector<HTMLElement>('[role="alert"]'))?.focus();
+    if (!field) return area.current?.querySelector<HTMLElement>('[role="alert"]')?.focus();
+    // focus だけでは、下に固定したボタンの裏に隠れたままになる
+    field.focus({ preventScroll: true });
+    field.scrollIntoView({ block: "center" });
   }, [failedTimes]);
   return area;
 }

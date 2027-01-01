@@ -26,6 +26,13 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   return response;
 }
 
+// 先読みは画面に見えているリンクの数だけ走る。期限は、実際に開いたときに延ばせば足りる。
+// Next.js はビルドのときにこの値を文字のまま読むので、計算では組み立てられない
 export const config = {
-  matcher: ["/oauth/consent", "/", "/recipes/:path*", "/add"],
+  matcher: [
+    {
+      source: "/(oauth/consent|recipes/.*|recipes|add)?",
+      missing: [{ type: "header", key: "next-router-prefetch" }],
+    },
+  ],
 };

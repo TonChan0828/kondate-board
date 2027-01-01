@@ -6,7 +6,7 @@ import { dishRole, type DishRole } from "./meal-plan";
 import { RECIPE_TAGS } from "./recipe-tags";
 import { count, isStorable, parseInput, SMALLINT_MAX, STORABLE_ERROR, text } from "./validation";
 
-const LIMIT = 50;
+export const RECIPES_PER_PAGE = 50;
 
 const recipeTag = z.enum(RECIPE_TAGS);
 
@@ -64,7 +64,7 @@ export const recipeQuery = z.object({
     .min(0, { error: "0以上にしてください" })
     .max(1_000_000)
     .default(0)
-    .describe(`何件目から返すか。続きを読むときは、前の値に ${LIMIT} を足す`),
+    .describe(`何件目から返すか。続きを読むときは、前の値に ${RECIPES_PER_PAGE} を足す`),
 });
 
 export const recipeList = z.object({
@@ -81,11 +81,18 @@ export const recipeList = z.object({
   ),
   has_more: z
     .boolean()
-    .describe(`続きがあるか。1回に返すのは${LIMIT}件まで。true なら条件を足すか offset を進める`),
+    .describe(
+      `続きがあるか。1回に返すのは${RECIPES_PER_PAGE}件まで。true なら条件を足すか offset を進める`,
+    ),
 });
 export type RecipeList = z.infer<typeof recipeList>;
 
-export async function searchRecipes(actor: Actor, input: unknown): Promise<RecipeList> {
+/** limit は画面だけが変える。API と MCP は、いつも同じ件数ずつ返す。 */
+export async function searchRecipes(
+  actor: Actor,
+  input: unknown,
+  limit = RECIPES_PER_PAGE,
+): Promise<RecipeList> {
   const { q, dish_role, max_minutes, tag, offset } = parseInput(recipeQuery, input);
   const found = await withActor(actor, (tx) => {
     // like で探すと、言葉に含まれる % や _ が「何でもよい」の意味になってしまう
@@ -102,9 +109,9 @@ export async function searchRecipes(actor: Actor, input: unknown): Promise<Recip
         ${max_minutes ? tx`and minutes <= ${max_minutes}` : tx``}
         ${tag ? tx`and ${tag} = any(tags)` : tx``}
       order by created_at desc, id
-      limit ${LIMIT + 1} offset ${offset}`;
+      limit ${limit + 1} offset ${offset}`;
   });
-  return { recipes: found.slice(0, LIMIT), has_more: found.length > LIMIT };
+  return { recipes: found.slice(0, limit), has_more: found.length > limit };
 }
 
 export type Recipe = {

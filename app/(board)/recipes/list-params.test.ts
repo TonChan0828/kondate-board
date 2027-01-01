@@ -8,8 +8,12 @@ describe("URL に残した一覧の条件", () => {
     ).toEqual({ query: { q: "豚" }, pages: 2 });
   });
 
-  it.each([undefined, "", "0", "-1", "1.5", "abc", "21"])("ページ数が %j なら1にする", (pages) => {
+  it.each([undefined, "", "0", "-1", "1.5", "abc"])("ページ数が %j なら1にする", (pages) => {
     expect(readListParams({ pages }).pages).toBe(1);
+  });
+
+  it.each(["20", "21", "999"])("ページ数が %s なら、見せられる上限の20にする", (pages) => {
+    expect(readListParams({ pages }).pages).toBe(20);
   });
 
   it("条件を変えると、見ていたページ数は最初に戻る", () => {

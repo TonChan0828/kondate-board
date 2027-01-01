@@ -246,6 +246,11 @@ describe("レシピを探す", () => {
       has_more: false,
     });
     expect(await find({ offset: 51 })).toEqual([]);
+    // 画面は、見せる件数を決めて1回で読む
+    expect(await searchRecipes(sho, {}, 51)).toMatchObject({
+      recipes: { length: 51 },
+      has_more: false,
+    });
   });
 
   it.each([
