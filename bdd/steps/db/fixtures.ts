@@ -39,7 +39,12 @@ function found<T>(map: Map<string, T>, name: string): T {
 export type Attempt = { table: string; before: unknown[]; seen: unknown[]; changed: number[] };
 
 /** 1つのシナリオの中で、ステップどうしが受け渡す内容。 */
-type Scenario = { recipeId?: string; attempts?: Attempt[] };
+type Scenario = {
+  recipeId?: string;
+  recipe?: Record<string, unknown>;
+  failure?: unknown;
+  attempts?: Attempt[];
+};
 
 export const test = base.extend<{ world: World; scenario: Scenario }>({
   world: async ({ families }, provide) => {
