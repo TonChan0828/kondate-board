@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import type { HumanActor } from "@/core/actor";
 import { logFailure } from "@/lib/log";
@@ -35,6 +36,8 @@ export const identifyVisitor = cache(async (): Promise<Visitor> => {
     const actor: HumanActor = { kind: "human", userId, householdId: household.id };
     return { state: "ready", actor, household };
   } catch (error) {
+    // Next.js は、事前に作れない画面を例外で見分ける。受け止めると、ビルドのたびに障害の記録が残る
+    unstable_rethrow(error);
     return unavailable(error);
   }
 });

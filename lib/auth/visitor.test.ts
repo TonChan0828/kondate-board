@@ -3,6 +3,7 @@ import {
   AuthRetryableFetchError,
   AuthSessionMissingError,
 } from "@supabase/supabase-js";
+import { DynamicServerError } from "next/dist/client/components/hooks-server-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSessionClient } from "@/lib/supabase/server";
 import { householdOf } from "./household";
@@ -88,5 +89,12 @@ describe("待てば直る失敗", () => {
     expect(await identifyVisitor()).toEqual({ state: "unavailable" });
     expect(logs).toHaveLength(1);
     expect(JSON.stringify(logs)).not.toContain("himitsu");
+  });
+
+  it("「事前には作れない画面」という Next.js の合図は、障害として扱わずに返す", async () => {
+    const signal = new DynamicServerError("cookies");
+    vi.mocked(createSessionClient).mockRejectedValue(signal);
+    await expect(identifyVisitor()).rejects.toBe(signal);
+    expect(logs).toEqual([]);
   });
 });
