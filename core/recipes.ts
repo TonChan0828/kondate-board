@@ -3,12 +3,12 @@ import { withActor, type Tx } from "@/lib/db/with-actor";
 import type { Actor, HumanActor } from "./actor";
 import { AppError } from "./errors";
 import { dishRole, type DishRole } from "./meal-plan";
+import { RECIPE_TAGS } from "./recipe-tags";
 import { count, isStorable, parseInput, SMALLINT_MAX, STORABLE_ERROR, text } from "./validation";
 
 const LIMIT = 50;
 
-/** 自由に書けるようにすると、「お肉」のような揺れが絞り込みから漏れる。 */
-export const recipeTag = z.enum(["肉", "魚", "野菜", "麺", "豆腐", "行事", "作り置き"]);
+const recipeTag = z.enum(RECIPE_TAGS);
 
 /** レシピ1件の中身。手入力でも AI の提案でも、同じ検査を通す。 */
 export const recipeContent = z.object({

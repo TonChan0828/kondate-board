@@ -22,4 +22,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   return response;
 }
 
-export const config = { matcher: ["/oauth/consent"] };
+export const config = {
+  matcher: ["/oauth/consent", "/", "/recipes/:path*", "/add"],
+};

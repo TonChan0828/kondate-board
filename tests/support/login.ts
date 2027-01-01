@@ -20,9 +20,15 @@ export async function signUp(): Promise<LoginUser> {
 }
 
 /** ブラウザでログインしたときに残る Cookie。Google の画面は自動テストで通れないため、直接作る。 */
-export async function sessionCookies(
-  session: SupabaseClient,
-): Promise<{ name: string; value: string }[]> {
+export async function sessionCookies(session: SupabaseClient) {
+  const { data } = await session.auth.getSession();
+  return cookiesFor(data.session!);
+}
+
+export async function cookiesFor(tokens: {
+  access_token: string;
+  refresh_token: string;
+}): Promise<{ name: string; value: string }[]> {
   const cookies = new Map<string, string>();
   const browser = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -34,7 +40,7 @@ export async function sessionCookies(
       },
     },
   );
-  const { data } = await session.auth.getSession();
-  await browser.auth.setSession(data.session!);
+  const { error } = await browser.auth.setSession(tokens);
+  if (error) throw error;
   return [...cookies].map(([name, value]) => ({ name, value }));
 }
