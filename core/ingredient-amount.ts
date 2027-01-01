@@ -16,8 +16,8 @@ const THOUSANDS = /^\d{1,3}(?:,\d{3})+(?!\d)/;
 
 /** 保存できる元の書き方の長さ。これを超えるものは、読み取ろうとせずに検査で断らせる。 */
 const MAX_LENGTH = 200;
-/** 「1½」「1¹⁄₂」の、整数と分数の境目。 */
-const MIXED_FRACTION = /(?<=[\d０-９])(?=[¼-¾⅐-⅟⁰¹²³⁴-⁹])/g;
+/** 「1½」「10²」のように、ふつうの数字と、分数や小さい数字（\p{No}）が隣り合う境目。 */
+const NUMBER_EDGE = /(?<=[\d０-９])(?=\p{No})|(?<=\p{No})(?=[\d０-９])/gu;
 
 /** 「1/2個」のような書き方を、計算できる数と単位に分ける。読み取れなければ、元の書き方だけを残す。 */
 export function parseAmount(text: string): Amount {
@@ -28,7 +28,7 @@ export function parseAmount(text: string): Amount {
   // 全角の数字、½、㎖ などを、ふつうの書き方にそろえる。½ の斜線だけは別の文字になる
   const plain = raw_text
     // 先に分けておかないと、「1½」が「11/2」になる
-    .replace(MIXED_FRACTION, " ")
+    .replace(NUMBER_EDGE, " ")
     .normalize("NFKC")
     .replaceAll("\u2044", "/")
     .replace(THOUSANDS, (digits) => digits.replaceAll(",", ""));
