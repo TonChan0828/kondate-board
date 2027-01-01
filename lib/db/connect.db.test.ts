@@ -4,7 +4,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import tls from "node:tls";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { connect } from "./connect";
 
 const servers: net.Server[] = [];
@@ -66,6 +66,8 @@ describe("DB が応答しなくなったとき", () => {
 
   it("接続がすべてふさがっていたら、空くまで待ち続けずに失敗する", async () => {
     const sql = connect(process.env.DATABASE_URL!, undefined, { max: 1, queue_timeout: 0.2 });
+    // 最初の接続が 0.2 秒を超えると、ふさぐ側が先に時間切れになる。つながってから始める
+    await vi.waitFor(async () => void (await sql`select 1`), { timeout: 5_000 });
     let release = () => {};
     let holding: Promise<unknown> = Promise.resolve();
     await new Promise<void>((started) => {
