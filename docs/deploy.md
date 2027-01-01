@@ -61,7 +61,7 @@ alter role kondate_app login;
 | URL Configuration | Site URL に公開URL、Redirect URLs に `<公開URL>/auth/callback` |
 | OAuth Server | 有効にする。Authorization Path は `/oauth/consent`。AI が自分で登録できる設定（Dynamic Registration）も有効にする |
 
-3. **Project Settings > Data API** を無効にする。アプリは使わない
+3. **Integrations > Data API** を無効にする。アプリは使わない
 
 ## 5. Vercel に公開する
 
