@@ -68,7 +68,7 @@ AIのトークンをCookieに入れると、Supabaseの`getUser()`は本人と�
 2. `getClaims()`でトークンの項目を読む。`client_id`があれば、ログインしていない扱いにし、警告をログに残す。
 3. `private.resolve_household`で家族を決め、`HumanActor`（`{ kind: "human", userId, householdId }`）を作る。
 
-結果は`ready`・`logged-out`・`no-household`・`unavailable`の4つ。画面を開くときと、送信のたびに、`lib/auth/human-actor.ts`の同じ関数で確かめる。
+結果は`ready`・`logged-out`・`no-household`・`unavailable`の4つ。画面を開くときと、送信のたびに、`lib/auth/visitor.ts`の同じ関数で確かめる。
 `HumanActor`に`householdId`を足すので、`core/`の関数は人と外部を同じ形で扱える。
 
 ### 5.2 テーブル
@@ -165,7 +165,7 @@ AIのトークンをCookieに入れると、Supabaseの`getUser()`は本人と�
 | 同じリンクが登録済み | 「このリンクのレシピは登録済みです」と、そのレシピへのリンク |
 | 保存の途中で失敗、DBにつながらない | 「保存できませんでした」。何も保存されず、入力した内容は残る |
 | 送信したときにログインが切れていた | 入力した内容を残し、別のタブでログインし直すよう案内する |
-| 権限が「見るだけ」に変わっていた | 「登録できる権限がありません」 |
+| 権限が「見るだけ」に変わっていた | 「この家族のレシピを変える権限がありません」 |
 | 変更の途中で、ほかの人が消した | 「このレシピは消されています」 |
 | 2人が同時に変更した | あとの変更が残る（`design.md`の献立の扱いと同じ） |
 | 存在しないID、別の家族のID | どちらも同じ「見つかりません」 |
@@ -176,7 +176,7 @@ AIのトークンをCookieに入れると、Supabaseの`getUser()`は本人と�
 | --- | --- |
 | `supabase/migrations/` | 3ファイルを追加 |
 | `core/` | `actor.ts`、`recipes.ts`、`proposals.ts`を変更。`ingredient-amount.ts`を追加 |
-| `lib/auth/` | `human-actor.ts`を追加。家族を決める処理を`ai-actor.ts`と共有する |
+| `lib/auth/` | `visitor.ts`を追加。家族を決める処理は`household.ts`に出し、`ai-actor.ts`と共有する |
 | `app/`、`proxy.ts` | 5.5の画面を追加。ログインの期限を延ばす対象に新しい画面を足す |
 | `bdd/` | `steps/domain/`と`steps/db/`を追加。`CURRENT_PHASE`を1にする |
 | `scripts/issue-api-key.ts` | 家族を選ぶ`--household`を外す。1人1家族では選ぶ場面がない |

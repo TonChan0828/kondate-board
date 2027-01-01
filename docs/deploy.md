@@ -133,3 +133,27 @@ curl -i -X POST "<公開URL>/api/mcp"  # 401。WWW-Authenticate に resource_met
 
 `500` や `503` が返るときは、Vercel のログで `failed:` を探す。入口、エラーの番号、足りない環境変数の名前が残っている。
 `QUEUE_TIMEOUT` は、ふつうは同時の処理が多すぎるときに出る。DB がすぐに接続を切るときも、つなぎ直しを待つあいだに同じ番号になることがある。
+
+## 9. 公開したあとの変更を反映する
+
+テーブルの変更があるときは、**テーブルを先に反映し、そのあとで `main` に入れる**。`main` に入れるとすぐに公開されるので、順番が逆だと、新しい画面がまだない列を読んで `500` になる。
+
+段階1の移行ファイルは、いまのデータに重なりがあると失敗する。先に SQL Editor で確かめる（読むだけで、何も変えない）。
+
+```sql
+select '家族に2つ以上入っている人' as 確かめること, count(*) as 件数
+from (select user_id from public.household_members
+      group by user_id having count(*) > 1) as d
+union all
+select '同じ家族の、同じリンクのレシピ', count(*)
+from (select household_id, source_url from public.recipes
+      where source_url is not null
+      group by household_id, source_url having count(*) > 1) as d;
+```
+
+1. 件数が2行とも0であることを確かめる。0でなければ、重なりを直してから進む
+2. 手順2の `db push --remote --dry-run` で、`20270101` で始まる3つだけが出ることを確かめ、`db push --remote` で反映する
+3. 手順8の2つの `curl` が、これまでと同じ答えを返すことを確かめる
+4. `main` に入れる。公開が終わったら、公開URLを開いてログインし、レシピを1つ登録して一覧に出ることを確かめる
+
+画面に問題があれば、Vercel で1つ前の公開に戻す。反映したテーブルはそのままでよい。前のコードも、新しいテーブルで動く。
