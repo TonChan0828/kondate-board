@@ -49,6 +49,8 @@ describe("量がはっきりしない書き方は、数にせず、元の書き�
     "-1個",
     "大さじ2と小さじ1",
     "1個と1/2",
+    "1個半",
+    "1カップ半",
     "大さじ2個",
     "1,00g",
     "9".repeat(400),
@@ -59,6 +61,28 @@ describe("量がはっきりしない書き方は、数にせず、元の書き�
 
   it.each(["", "  "])("何も書かれていなければ、何も残さない: %j", (text) => {
     expect(parseAmount(text)).toEqual({});
+  });
+});
+
+describe("整数のすぐあとに分数の文字が続くとき", () => {
+  it.each([
+    ["1½本", 1.5, "本"],
+    ["１½個", 1.5, "個"],
+    ["2¼カップ", 2.25, "カップ"],
+    ["大さじ1½", 1.5, "大さじ"],
+    ["1 ⅓個", 1 + 1 / 3, "個"],
+  ])("%s は %f", (text, quantity, unit) => {
+    expect(parseAmount(text)).toEqual({ quantity, unit, raw_text: text });
+  });
+});
+
+describe("保存できる長さ", () => {
+  it.each([
+    [200, { quantity: 1, unit: "個" }],
+    [201, {}],
+  ])("%d 文字なら、数として読むのは保存できる長さまで", (length, expected) => {
+    const raw_text = `1${" ".repeat(length - 2)}個`;
+    expect(parseAmount(raw_text)).toEqual({ ...expected, raw_text });
   });
 });
 

@@ -11,16 +11,24 @@ const AMOUNT = new RegExp(
     String.raw`\s*(?:\(.*\))?$`,
   ].join(""),
 );
-const VAGUE = /(?:くらい|ぐらい|ほど|程度|前後|弱|強)$/;
+const VAGUE = /(?:くらい|ぐらい|ほど|程度|前後|弱|強|半)$/;
 const THOUSANDS = /^\d{1,3}(?:,\d{3})+(?!\d)/;
+
+/** 保存できる元の書き方の長さ。これを超えるものは、読み取ろうとせずに検査で断らせる。 */
+const MAX_LENGTH = 200;
+/** 「1½」の、整数と分数の境目。 */
+const MIXED_FRACTION = /(?<=[\d０-９])(?=[¼-¾⅐-⅞])/g;
 
 /** 「1/2個」のような書き方を、計算できる数と単位に分ける。読み取れなければ、元の書き方だけを残す。 */
 export function parseAmount(text: string): Amount {
   const raw_text = text.trim();
   if (!raw_text) return {};
+  if (raw_text.length > MAX_LENGTH) return { raw_text };
 
   // 全角の数字、½、㎖ などを、ふつうの書き方にそろえる。½ の斜線だけは別の文字になる
   const plain = raw_text
+    // 先に分けておかないと、「1½」が「11/2」になる
+    .replace(MIXED_FRACTION, " ")
     .normalize("NFKC")
     .replaceAll("\u2044", "/")
     .replace(THOUSANDS, (digits) => digits.replaceAll(",", ""));
