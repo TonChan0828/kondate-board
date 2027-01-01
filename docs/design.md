@@ -333,8 +333,8 @@ AIには、分量・時間・元のリンクを取り込み、手順は自分の
 | AI | 接続方法 | 制約 |
 | --- | --- | --- |
 | Claude | カスタムコネクタにURLを登録し、OAuthでログイン | [無料プランは1個まで](https://support.claude.com/en/articles/11175166)。戻り先は[`https://claude.ai/api/mcp/auth_callback`](https://claude.com/docs/connectors/building/authentication.md) |
-| ChatGPT | WebのPluginsからMCPサーバーを追加し、OAuthでログイン | 個人プランで書き込めるかは、情報が一致していない。無料・Goは対象外の見込み。貼り付け登録は全プランで使える |
-| Muse | チャットでAPI仕様書のURLを伝え、[カスタムコネクタを作ってもらう](https://parallel.ai/articles/meta-muse-custom-integrations.md)。APIキーは専用の入力欄に入れる | [日本でも提供中](https://about.fb.com/ja/news/2026/10/muse-personal-ai-agent-launches-in-japan/)。APIでつながらなければMCP、それもだめなら貼り付けを使う |
+| ChatGPT | WebのPluginsからMCPサーバーを追加し、OAuthでログイン | Plusで提案まで成功した（[記録](connection-test.md)）。無料・Goは対象外の見込みで、試していない。貼り付け登録は全プランで使える |
+| Muse | チャットでAPI仕様書のURLを伝え、[カスタムコネクタを作ってもらう](https://parallel.ai/articles/meta-muse-custom-integrations.md)。APIキーは専用の入力欄に入れる | [日本でも提供中](https://about.fb.com/ja/news/2026/10/muse-personal-ai-agent-launches-in-japan/)。無料プランのAPIで提案まで成功した |
 
 MCPの認証では、未ログインの要求に`401`と`resource_metadata`を返します。`/.well-known/oauth-protected-resource`も公開し、`resource`を登録URLと完全に一致させます。AIの自動登録（DCR）を有効にするため、許可画面でAI名と戻り先を表示し、必ず本人の承認を求めます。AI連携画面から接続の解除もできるようにします。
 
@@ -357,14 +357,14 @@ AIの接続に不確かな点が多いので、本体を作る前に小さな接
 
 ## リスクと未確認事項
 
-最大のリスクは、ChatGPTやMuseから直接書き込めないことです。その場合も貼り付け登録は使えるため、アプリの主な機能は止まりません。
+最大のリスクだった「ChatGPTやMuseから直接書き込めない」は、段階0で書き込めることを確かめました（[記録](connection-test.md)）。AI側の都合で使えなくなっても、貼り付け登録は使えるため、アプリの主な機能は止まりません。
 
 | 項目 | 分かっていること | 対応 |
 | --- | --- | --- |
-| ChatGPTの個人プラン | [公式ヘルプはBusinessとEnterprise・Eduを挙げる一方、料金ページはPlusとProも対象](https://pozy.ai/blog/chatgpt-developer-mode)と報告されている | 貼り付けは全プランで使えるようにする。直接の接続は段階0で試す |
-| Museの外部接続 | [APIキー方式のAPIにはつなげられる](https://parallel.ai/articles/meta-muse-custom-integrations.md)と紹介されている。実機では未確認 | 段階0でAPI、MCPの順に試す。だめなら貼り付けを使う |
+| ChatGPTの個人プラン | [公式ヘルプはBusinessとEnterprise・Eduを挙げる一方、料金ページはPlusとProも対象](https://pozy.ai/blog/chatgpt-developer-mode)と報告されている。Plusでは、段階0で提案まで成功した | 貼り付けは全プランで使えるようにする |
+| Museの外部接続 | [APIキー方式のAPIにはつなげられる](https://parallel.ai/articles/meta-muse-custom-integrations.md)と紹介されている。段階0で、APIから提案まで成功した | APIを使う。使えなくなったら貼り付けを使う |
 | SupabaseのOAuthサーバー | ベータ版で、仕様が変わる可能性がある | 認証の処理を1か所にまとめ、差し替えられるようにする |
-| トークンの宛先確認 | SupabaseのトークンがこのMCP専用に限定されるかは、未確認 | 段階0で中身を確認し、発行元・期限・`client_id`を検査する |
+| トークンの宛先確認 | SupabaseのトークンはこのMCP専用に限定されない（`aud`は`authenticated`） | 発行元・期限・`client_id`を検査する |
 | AIの読み取りミス | 分量や単位を間違えることがある | 元の表記を残し、登録前に確認できるようにする |
 | Webページ内の悪意ある指示 | レシピページの文章がAIを誤作動させることがある | AIには削除と献立の確定を許可しない |
 
