@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { parseAmount } from "@/core/ingredient-amount";
 import { RECIPE_TAGS } from "@/core/recipe-tags";
 import { Icon } from "../icons";
@@ -9,7 +9,7 @@ import { saveRecipe } from "./actions";
 import type { RecipeDraft } from "./draft";
 import { FailureNotice } from "./failure-notice";
 import { DISH_ROLE_LABELS } from "./labels";
-import { useSend } from "./use-send";
+import { useFocusOnFailure, useSend } from "./use-send";
 
 // 16px より小さいと、iPhone では欄に触れたときに画面が拡大される
 const INPUT =
@@ -19,21 +19,17 @@ const CHOICE =
 const ADD_ROW =
   "border-brand text-brand flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 text-sm font-bold";
 
-type Props = { id: string | null; initial: RecipeDraft };
+const NOT_SENT = "保存できませんでした。通信を確かめて、もう一度お試しください。";
 
-export function RecipeForm({ id, initial }: Props) {
+type Props = { id: string | null; householdId: string; initial: RecipeDraft };
+
+export function RecipeForm({ id, householdId, initial }: Props) {
   const router = useRouter();
-  const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(initial);
-  const { failure, setFailure, isSending, send } = useSend((saved) =>
+  const { failure, setFailure, failedTimes, isSending, send } = useSend(NOT_SENT, (saved) =>
     router.push(`/recipes/${saved}`),
   );
-
-  useEffect(() => {
-    if (failure?.issues) {
-      form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-    }
-  }, [failure]);
+  const form = useFocusOnFailure<HTMLFormElement>(failedTimes);
 
   function change<Field extends keyof RecipeDraft>(field: Field, value: RecipeDraft[Field]) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -50,7 +46,7 @@ export function RecipeForm({ id, initial }: Props) {
     if (isSending) return;
     const filled = withoutBlankRows(draft);
     setDraft(filled);
-    send(() => saveRecipe(id, filled));
+    send(() => saveRecipe(householdId, id, filled));
   }
 
   const problemIn = (path: string) =>
@@ -64,7 +60,7 @@ export function RecipeForm({ id, initial }: Props) {
 
   return (
     <form ref={form} onSubmit={submit} noValidate>
-      <div className="space-y-5 rounded-2xl bg-white p-4">
+      <fieldset disabled={isSending} className="min-w-0 space-y-5 rounded-2xl bg-white p-4">
         <Field label="料理名" {...textField("title")} />
 
         <fieldset>
@@ -131,7 +127,7 @@ export function RecipeForm({ id, initial }: Props) {
           problemIn={problemIn}
           onChange={(rows) => change("steps", rows)}
         />
-      </div>
+      </fieldset>
 
       <div className="bg-page sticky bottom-15 -mx-5 space-y-3 px-5 py-3 md:bottom-0">
         {failure && <FailureNotice failure={failure} />}

@@ -16,7 +16,7 @@ export default async function AddPage() {
     <Board current="add" canEdit>
       <div className="mx-auto max-w-xl">
         <h1 className="mb-4 text-2xl font-bold">レシピの登録</h1>
-        <RecipeForm id={null} initial={EMPTY_DRAFT} />
+        <RecipeForm id={null} householdId={visitor.household.id} initial={EMPTY_DRAFT} />
       </div>
     </Board>
   );

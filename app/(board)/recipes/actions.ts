@@ -15,7 +15,8 @@ export type Failure = {
   issues?: Issue[];
   /** 同じリンクで登録済みのレシピ。 */
   existingId?: string;
-  isLoggedOut?: boolean;
+  /** ログインし直せば、同じ画面から送り直せる。 */
+  needsLogin?: boolean;
 };
 export type Result = { id: string } | { failure: Failure };
 
@@ -31,9 +32,20 @@ const recipeDraft: z.ZodType<RecipeDraft> = z.object({
   steps: z.array(z.string()),
 });
 
-/** id がなければ新しく登録し、あれば変更する。 */
-export async function saveRecipe(id: string | null, draft: unknown): Promise<Result> {
-  return asVisitor("save recipe", async (actor) => {
+type Wording = { failed: string; kept: string };
+const SAVING: Wording = {
+  failed: "保存できませんでした。",
+  kept: "入力した内容は残っています。",
+};
+const REMOVING: Wording = { failed: "消せませんでした。", kept: "レシピは残っています。" };
+
+/** id がなければ新しく登録し、あれば変更する。householdId は、画面を開いたときの家族。 */
+export async function saveRecipe(
+  householdId: string,
+  id: string | null,
+  draft: unknown,
+): Promise<Result> {
+  return asVisitor("save recipe", householdId, SAVING, async (actor) => {
     const input = toRecipeInput(parseInput(recipeDraft, draft));
     if (id === null) return registerRecipe(actor, input);
     await updateRecipe(actor, String(id), input);
@@ -41,8 +53,8 @@ export async function saveRecipe(id: string | null, draft: unknown): Promise<Res
   });
 }
 
-export async function removeRecipe(id: string): Promise<Result> {
-  return asVisitor("remove recipe", async (actor) => {
+export async function removeRecipe(householdId: string, id: string): Promise<Result> {
+  return asVisitor("remove recipe", householdId, REMOVING, async (actor) => {
     await deleteRecipe(actor, String(id));
     return { id: String(id) };
   });
@@ -51,30 +63,38 @@ export async function removeRecipe(id: string): Promise<Result> {
 /** 画面を開いたあとでログインや権限が変わることがあるので、送信のたびに確かめ直す。 */
 async function asVisitor(
   where: string,
+  openedHouseholdId: string,
+  { failed, kept }: Wording,
   run: (actor: HumanActor) => Promise<{ id: string }>,
 ): Promise<Result> {
   const visitor = await identifyVisitor();
   switch (visitor.state) {
     case "logged-out":
-      return { failure: { message: "ログインが切れました。", isLoggedOut: true } };
+      return { failure: { message: `ログインが切れました。${kept}`, needsLogin: true } };
     case "no-household":
-      return { failure: { message: "家族から外れているため、保存できません。" } };
+      return { failure: { message: `家族から外れているため、${failed}` } };
     case "unavailable":
-      return { failure: { message: "保存できませんでした。少し待ってからやり直してください。" } };
+      return { failure: { message: `${failed}${RETRY}` } };
+  }
+  // ほかの家族の人がログインし直したまま送ると、書きかけのレシピがその家族に見えてしまう
+  if (visitor.household.id !== openedHouseholdId) {
+    return { failure: { message: `別の家族でログインしています。${kept}`, needsLogin: true } };
   }
   try {
     const saved = await run(visitor.actor);
     revalidatePath("/recipes", "layout");
     return saved;
   } catch (error) {
-    return { failure: explain(error, where) };
+    return { failure: explain(error, where, failed) };
   }
 }
 
-function explain(error: unknown, where: string): Failure {
+const RETRY = "少し待ってからやり直してください。";
+
+function explain(error: unknown, where: string, failed: string): Failure {
   const { code, message, issues } = toPublicError(error, where);
   if (error instanceof DuplicateLinkError) return { message, issues, existingId: error.existingId };
   if (code === "forbidden") return { message: "この家族のレシピを変える権限がありません。" };
   if (code === "invalid") return { message, issues };
-  return { message: "保存できませんでした。少し待ってからやり直してください。" };
+  return { message: `${failed}${RETRY}` };
 }

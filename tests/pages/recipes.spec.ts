@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { registerRecipe } from "@/core/recipes";
+import { adminDb } from "../support/admin-db";
 import { approveAs, TestAi } from "../support/ai";
 import { cookiesFor, sessionCookies } from "../support/login";
 import { recipeInput } from "../support/recipe";
@@ -76,6 +77,25 @@ test("誤りがあれば、直す欄を示し、入力した内容は残す", as
   expect(await recipesIn(householdId)).toMatchObject([{ title: "冷ややっこ", servings: 2 }]);
 });
 
+test("誤りがほかの欄に残っていても、打った文字は打った欄に入る", async ({
+  page,
+  families,
+  baseURL,
+}) => {
+  await logIn(page, families, baseURL!);
+  await page.goto("/add?tab=recipe");
+  await field(page, "手順1").fill("切る。");
+  await save(page).click();
+  await expect(field(page, "料理名")).toBeFocused();
+
+  await page.keyboard.type("curry");
+  await expect(field(page, "料理名")).toHaveValue("curry");
+  await field(page, "手順1").press("End");
+  await page.keyboard.type("bake");
+  await expect(field(page, "手順1")).toHaveValue("切る。bake");
+  await expect(field(page, "何人分")).toHaveValue("");
+});
+
 test("登録済みのリンクなら、そのレシピへ案内する", async ({ page, families, baseURL }) => {
   const member = await logIn(page, families, baseURL!);
   const { id } = await add(member, { title: "元のレシピ", source_url: "https://example.com/r1" });
@@ -103,6 +123,9 @@ test("送っているあいだは、もう一度押しても登録は1つだけ"
   });
   await save(page).click();
   await expect(save(page)).toBeDisabled();
+  // 送ったあとに書き直せると、その分は保存されないまま画面が移ってしまう
+  await expect(field(page, "料理名")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "材料を足す" })).toBeDisabled();
   await field(page, "料理名").press("Enter");
   release();
   await expect(detail(page).getByRole("heading", { name: "カレー" })).toBeVisible();
@@ -120,27 +143,57 @@ test("送信に失敗しても、入力した内容は残り、もう一度送�
   await field(page, "何人分").fill("2");
   await page.route("**/add**", (route) => route.abort());
   await save(page).click();
-  await expect(page.getByRole("alert").filter({ hasText: "保存できませんでした" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "保存できませんでした" })).toBeFocused();
   await expect(field(page, "料理名")).toHaveValue("カレー");
+  await expect(field(page, "料理名")).toBeEnabled();
 
   await page.unroute("**/add**");
   await save(page).click();
   await expect(detail(page).getByRole("heading", { name: "カレー" })).toBeVisible();
 });
 
-test("開いているあいだにログインが切れたら、入力を残したままログインへ案内する", async ({
+for (const [situation, expire] of [
+  ["Cookie ごとなくなった", (page: Page) => page.context().clearCookies()],
+  [
+    "Cookie は残り、ログインだけが無効になった",
+    (_: Page, userId: string) => adminDb`delete from auth.sessions where user_id = ${userId}`,
+  ],
+] as const) {
+  test(`開いているあいだにログインが切れても、入力を残したまま案内する（${situation}）`, async ({
+    page,
+    families,
+    baseURL,
+  }) => {
+    const { userId } = await logIn(page, families, baseURL!);
+    await page.goto("/add?tab=recipe");
+    await field(page, "料理名").fill("カレー");
+    await field(page, "何人分").fill("2");
+    await expire(page, userId);
+    await save(page).click();
+    await expect(page.getByRole("link", { name: "別のタブでログインする" })).toBeVisible();
+    await expect(page).toHaveURL("/add?tab=recipe");
+    await expect(field(page, "料理名")).toHaveValue("カレー");
+  });
+}
+
+test("開いたあとで別の家族の人がログインし直しても、その家族には登録しない", async ({
   page,
   families,
   baseURL,
 }) => {
-  await logIn(page, families, baseURL!);
+  const first = await logIn(page, families, baseURL!);
   await page.goto("/add?tab=recipe");
-  await field(page, "料理名").fill("カレー");
+  await field(page, "料理名").fill("わが家のカレー");
   await field(page, "何人分").fill("2");
-  await page.context().clearCookies();
+
+  const second = await logIn(page, families, baseURL!);
   await save(page).click();
-  await expect(page.getByRole("link", { name: "別のタブでログインする" })).toBeVisible();
-  await expect(field(page, "料理名")).toHaveValue("カレー");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "別の家族でログインしています" }),
+  ).toBeVisible();
+  await expect(field(page, "料理名")).toHaveValue("わが家のカレー");
+  expect(await recipesIn(second.householdId)).toHaveLength(0);
+  expect(await recipesIn(first.householdId)).toHaveLength(0);
 });
 
 test("種類や時間やタグで絞り込み、まとめて解除できる", async ({ page, families, baseURL }) => {

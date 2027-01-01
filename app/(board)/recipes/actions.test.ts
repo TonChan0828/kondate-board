@@ -39,9 +39,9 @@ const failureOf = async (work: Promise<unknown>) =>
 
 describe("レシピを送る", () => {
   it("番号がなければ登録し、あれば変更する。どちらも一覧を新しくする", async () => {
-    expect(await saveRecipe(null, draft)).toEqual({ id: "r1" });
+    expect(await saveRecipe("h1", null, draft)).toEqual({ id: "r1" });
     expect(registerRecipe).toHaveBeenCalledWith(actor, expect.objectContaining({ servings: 2 }));
-    expect(await saveRecipe("r2", draft)).toEqual({ id: "r2" });
+    expect(await saveRecipe("h1", "r2", draft)).toEqual({ id: "r2" });
     expect(updateRecipe).toHaveBeenCalledWith(
       actor,
       "r2",
@@ -51,22 +51,52 @@ describe("レシピを送る", () => {
   });
 
   it.each<[string, Visitor["state"], object]>([
-    ["ログインが切れていた", "logged-out", { isLoggedOut: true }],
+    ["ログインが切れていた", "logged-out", { needsLogin: true }],
     ["家族から外れていた", "no-household", {}],
     ["確かめられなかった", "unavailable", {}],
   ])("%sら、何も書かずに知らせる", async (_, state, expected) => {
     vi.mocked(identifyVisitor).mockResolvedValue({ state } as Visitor);
-    for (const attempt of [() => saveRecipe(null, draft), () => removeRecipe("r1")]) {
+    for (const attempt of [() => saveRecipe("h1", null, draft), () => removeRecipe("h1", "r1")]) {
       expect(await attempt()).toMatchObject({ failure: expected });
     }
     expect(registerRecipe).not.toHaveBeenCalled();
     expect(deleteRecipe).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["別の家族", "h2"],
+    ["家族を送ってこない", undefined as never],
+  ])("画面を開いたときと家族が違えば、何も書かない: %s", async (_, opened) => {
+    for (const attempt of [
+      () => saveRecipe(opened, null, draft),
+      () => saveRecipe(opened, "r1", draft),
+      () => removeRecipe(opened, "r1"),
+    ]) {
+      const { failure } = await failureOf(attempt());
+      expect(failure).toMatchObject({ needsLogin: true });
+      expect(failure.message).toContain("別の家族でログインしています");
+    }
+    for (const write of [registerRecipe, updateRecipe, deleteRecipe]) {
+      expect(write).not.toHaveBeenCalled();
+    }
+  });
+
+  it("消せなかったときは、保存の失敗ではなく、消せなかったと伝える", async () => {
+    vi.mocked(deleteRecipe).mockRejectedValue(new Error("himitsu"));
+    expect((await failureOf(removeRecipe("h1", "r1"))).failure.message).toContain(
+      "消せませんでした",
+    );
+    for (const state of ["logged-out", "no-household", "unavailable"] as const) {
+      vi.mocked(identifyVisitor).mockResolvedValue({ state });
+      const { message } = (await failureOf(removeRecipe("h1", "r1"))).failure;
+      expect(message).not.toMatch(/保存|入力/);
+    }
+  });
+
   it.each([null, "カレー", {}, { ...draft, ingredients: [1] }, { ...draft, servings: 2 }])(
     "画面を通さずに、違う形で送られても断る: %j",
     async (broken) => {
-      expect((await failureOf(saveRecipe(null, broken))).failure.message).toContain("誤り");
+      expect((await failureOf(saveRecipe("h1", null, broken))).failure.message).toContain("誤り");
       expect(registerRecipe).not.toHaveBeenCalled();
     },
   );
@@ -101,7 +131,7 @@ describe("送れなかった理由", () => {
     ],
   ])("%sとき、内部の詳細を出さずに伝える", async (_, error, expected) => {
     vi.mocked(registerRecipe).mockRejectedValue(error);
-    const result = await saveRecipe(null, draft);
+    const result = await saveRecipe("h1", null, draft);
     expect(result).toMatchObject({ failure: expected });
     expect(JSON.stringify(result)).not.toContain("himitsu");
     expect(revalidatePath).not.toHaveBeenCalled();

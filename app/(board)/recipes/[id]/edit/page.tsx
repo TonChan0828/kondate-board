@@ -24,8 +24,8 @@ export default async function EditRecipePage({ params }: { params: Promise<{ id:
     <Board current="recipes" canEdit>
       <div className="mx-auto max-w-xl">
         <h1 className="mb-4 text-2xl font-bold">レシピを直す</h1>
-        <RecipeForm id={recipe.id} initial={draftOf(recipe)} />
-        <RemoveRecipe id={recipe.id} />
+        <RecipeForm id={recipe.id} householdId={visitor.household.id} initial={draftOf(recipe)} />
+        <RemoveRecipe id={recipe.id} householdId={visitor.household.id} />
       </div>
     </Board>
   );

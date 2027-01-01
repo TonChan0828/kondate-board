@@ -13,6 +13,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       setAll(all) {
         for (const { name, value } of all) request.cookies.set(name, value);
         response = NextResponse.next({ request });
+        // 送信の返事で Cookie を消すと、Next.js が今の画面を描き直し、ログイン画面に移って入力が消える。
+        // 無効なログインの Cookie は、次に画面を開いたときに消える
+        const isLoggedOut = all.every(({ value }) => !value);
+        if (isLoggedOut && request.headers.has("next-action")) return;
         for (const { name, value, options } of all) response.cookies.set(name, value, options);
       },
     },
