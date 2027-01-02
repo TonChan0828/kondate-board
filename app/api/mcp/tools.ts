@@ -6,6 +6,7 @@ import { proposalInput, proposalResult, proposeMealPlan } from "@/core/proposals
 import { recipeList, recipeQuery, searchRecipes } from "@/core/recipes";
 import { resolveAiActor } from "@/lib/auth/ai-actor";
 import { toPublicError } from "@/lib/http/errors";
+import { toolOutput } from "@/lib/http/output-schema";
 
 type ToolContext = { http?: { authInfo?: AuthInfo } };
 
@@ -17,7 +18,7 @@ export function registerTools(server: McpServer): void {
       description:
         "登録済みの献立を、指定した期間の分だけ返す。献立を提案する前に使い、直前の料理との重複を避ける。",
       inputSchema: mealPlanQuery,
-      outputSchema: mealPlan,
+      outputSchema: toolOutput(mealPlan),
       annotations: { readOnlyHint: true },
     },
     (input, context) => respond("get_meal_plan", context, (actor) => getMealPlan(actor, input)),
@@ -30,7 +31,7 @@ export function registerTools(server: McpServer): void {
       description:
         "登録済みのレシピを、料理名・材料・種類・時間・タグで探す。献立を提案するときは、ここで見つけたレシピを優先して使う。",
       inputSchema: recipeQuery,
-      outputSchema: recipeList,
+      outputSchema: toolOutput(recipeList),
       annotations: { readOnlyHint: true },
     },
     (input, context) => respond("search_recipes", context, (actor) => searchRecipes(actor, input)),
@@ -43,7 +44,7 @@ export function registerTools(server: McpServer): void {
       description:
         "1〜7日分の献立を提案として保存する。献立への登録はしない。登録は、本人が献立ボードの画面で確認して行う。",
       inputSchema: proposalInput,
-      outputSchema: proposalResult,
+      outputSchema: toolOutput(proposalResult),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
     (input, context) =>

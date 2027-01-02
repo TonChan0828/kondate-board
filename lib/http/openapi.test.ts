@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectToAllowOnlyAdditions, samples } from "@/tests/support/answer";
 import { openApiDocument } from "./openapi";
 
 const document = openApiDocument("https://kondate.example.test");
@@ -82,5 +83,18 @@ describe("AI に渡す API の仕様書", () => {
       ["200", "401", "422", "500", "503"],
       ["200", "201", "401", "403", "422", "500", "503"],
     ]);
+  });
+
+  it.each([
+    ["献立", document.paths["/meal-plan"].get.responses[200], samples.mealPlan],
+    ["レシピ", document.paths["/recipes"].get.responses[200], samples.recipes],
+    ["新しい提案", document.paths["/meal-proposals"].post.responses[201], samples.proposal],
+    ["前と同じ提案", document.paths["/meal-proposals"].post.responses[200], samples.proposal],
+  ])("%s の返事に項目が増えても読めて、欠ければ誤りとわかる", async (_, response, sample) => {
+    await expectToAllowOnlyAdditions(response.content["application/json"].schema, sample);
+  });
+
+  it("失敗の知らせに項目が増えても読めて、欠ければ誤りとわかる", async () => {
+    await expectToAllowOnlyAdditions(document.components.schemas.Error, samples.error);
   });
 });
