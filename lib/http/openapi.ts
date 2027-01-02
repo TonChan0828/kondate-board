@@ -2,6 +2,7 @@ import { z } from "zod";
 import { mealPlan, mealPlanQuery } from "@/core/meal-plan";
 import { proposalInput, proposalResult } from "@/core/proposals";
 import { recipeList, recipeQuery } from "@/core/recipes";
+import { outputJsonSchema } from "./output-schema";
 
 const errorBody = z.object({
   error: z.object({
@@ -25,7 +26,8 @@ const ERRORS = {
 type JsonSchema = Record<string, unknown>;
 
 function schemaOf(schema: z.ZodType, io: "input" | "output"): JsonSchema {
-  const { $schema, ...json } = z.toJSONSchema(schema, { io });
+  const { $schema, ...json } =
+    io === "output" ? outputJsonSchema(schema) : z.toJSONSchema(schema, { io });
   return json;
 }
 

@@ -83,4 +83,8 @@ describe("AI に渡す API の仕様書", () => {
       ["200", "201", "401", "403", "422", "500", "503"],
     ]);
   });
+
+  it("返す項目があとから増えても、今の仕様書のまま読める", () => {
+    expect(JSON.stringify(document)).not.toContain('"additionalProperties":false');
+  });
 });
