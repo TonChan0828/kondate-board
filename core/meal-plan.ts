@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { withActor } from "@/lib/db/with-actor";
-import type { ExternalActor } from "./actor";
+import type { Actor } from "./actor";
 import { isoDate, parseInput } from "./validation";
 
 const MAX_DAYS = 31;
@@ -30,6 +30,7 @@ export const mealPlanQuery = z
 
 export const mealType = z.enum(["breakfast", "lunch", "dinner"]);
 export const dishRole = z.enum(["main", "side", "soup"]);
+export type DishRole = z.infer<typeof dishRole>;
 
 export const mealPlan = z.object({
   days: z.array(
@@ -49,7 +50,7 @@ export const mealPlan = z.object({
 });
 export type MealPlan = z.infer<typeof mealPlan>;
 
-export async function getMealPlan(actor: ExternalActor, input: unknown): Promise<MealPlan> {
+export async function getMealPlan(actor: Actor, input: unknown): Promise<MealPlan> {
   const { from, to } = parseInput(mealPlanQuery, input);
   // date 型のまま受け取ると、実行する場所の時差で前後の日にずれる
   const days = await withActor(

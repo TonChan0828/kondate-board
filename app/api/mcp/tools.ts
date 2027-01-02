@@ -28,7 +28,7 @@ export function registerTools(server: McpServer): void {
     {
       title: "レシピを探す",
       description:
-        "登録済みのレシピを料理名で探す。献立を提案するときは、ここで見つけたレシピを優先して使う。",
+        "登録済みのレシピを、料理名・材料・種類・時間・タグで探す。献立を提案するときは、ここで見つけたレシピを優先して使う。",
       inputSchema: recipeQuery,
       outputSchema: recipeList,
       annotations: { readOnlyHint: true },

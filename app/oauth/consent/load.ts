@@ -1,8 +1,8 @@
-import type { AuthError } from "@supabase/supabase-js";
 import { householdForAi, type AiHousehold } from "@/lib/auth/ai-actor";
 import { isTrustedAiReturnUrl } from "@/lib/auth/return-url";
 import { logFailure } from "@/lib/log";
 import { createSessionClient } from "@/lib/supabase/server";
+import { isTemporary } from "@/lib/supabase/temporary-error";
 
 export type Consent =
   | { state: "logged-out" }
@@ -64,11 +64,6 @@ export async function loadConsent(authorizationId: string): Promise<Consent> {
 function unavailable(error: unknown): Consent {
   logFailure("/oauth/consent", error);
   return { state: "unavailable" };
-}
-
-/** 待てば直るか。直らない失敗と取り違えると、使える依頼を「使えない」と案内してしまう。 */
-function isTemporary({ status }: AuthError): boolean {
-  return !status || status === 429 || status >= 500;
 }
 
 /** どこに戻ろうとしたか。続きには、AI に渡す一度きりの番号が入ることがあるので除く。 */

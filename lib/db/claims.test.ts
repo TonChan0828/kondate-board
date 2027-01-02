@@ -13,7 +13,7 @@ const external: ExternalActor = {
 
 describe("DB に伝える、誰の操作か", () => {
   it("人の操作には、外部からの印を付けない", () => {
-    expect(claimsOf({ kind: "human", userId: "user" })).toEqual({
+    expect(claimsOf({ kind: "human", userId: "user", householdId: "home" })).toEqual({
       sub: "user",
       role: "authenticated",
     });

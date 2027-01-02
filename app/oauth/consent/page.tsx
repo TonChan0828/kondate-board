@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { Screen } from "@/app/screen";
 import { SubmitButton } from "@/app/submit-button";
 import { answerConsent } from "./actions";
 import { loadConsent, shownScope, type Consent, type ConsentNotice } from "./load";
@@ -141,17 +142,5 @@ function Alert({ children }: { children: React.ReactNode }) {
     <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">
       {children}
     </p>
-  );
-}
-
-function Screen({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <main className="mx-auto max-w-md px-5 py-10">
-      <p className="text-brand font-bold">献立ボード</p>
-      <div className="mt-3 rounded-2xl bg-white p-5">
-        <h1 className="text-xl leading-snug font-bold break-words">{title}</h1>
-        {children}
-      </div>
-    </main>
   );
 }

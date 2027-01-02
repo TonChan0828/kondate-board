@@ -1,8 +1,9 @@
 import type { APIResponse } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createBdd, test as base } from "playwright-bdd";
+import { createBdd } from "playwright-bdd";
+import { test as base } from "@/bdd/families";
 import { approveAs, TestAi } from "@/tests/support/ai";
-import { mealsOf, TestFamilies } from "@/tests/support/family";
+import { mealsOf } from "@/tests/support/family";
 
 /** 1つのシナリオの中で、ステップどうしが受け渡す内容。 */
 type Scenario = {
@@ -20,16 +21,11 @@ type Family = {
   registeredMeals: Awaited<ReturnType<typeof mealsOf>>;
 };
 
-type Fixtures = { scenario: Scenario; families: TestFamilies; family: Family; ai: TestAi };
+type Fixtures = { scenario: Scenario; family: Family; ai: TestAi };
 
 export const test = base.extend<Fixtures>({
   scenario: async ({}, provide) => {
     await provide({});
-  },
-  families: async ({}, provide) => {
-    const families = new TestFamilies();
-    await provide(families);
-    await families.removeAll();
   },
   family: async ({ families }, provide) => {
     const [householdId, owner] = await Promise.all([

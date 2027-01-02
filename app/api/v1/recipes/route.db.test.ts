@@ -39,6 +39,7 @@ describe("登録済みのレシピを探す", () => {
           servings: 2,
           minutes: null,
           source_url: null,
+          tags: [],
         },
       ],
       has_more: false,
@@ -57,6 +58,12 @@ describe("登録済みのレシピを探す", () => {
 
   it.each([[{}], [{ q: "" }], [{ q: "  " }]])("言葉がなければ、すべて返す: %j", async (query) => {
     expect(await titles(query)).toHaveLength(4);
+  });
+
+  it("URL に書いた条件でも絞り込める", async () => {
+    expect(await titles({ dish_role: "side" })).toEqual([]);
+    expect(await titles({ dish_role: "main", offset: "3" })).toHaveLength(1);
+    expect((await search({ max_minutes: "20" })).body.recipes).toEqual([]);
   });
 
   it("長すぎる言葉や、保存できない文字は受け付けない", async () => {

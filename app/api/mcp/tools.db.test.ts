@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connect } from "@/lib/db/connect";
-import { adminDb } from "@/tests/support/admin-db";
 import { approveAs, TestAi } from "@/tests/support/ai";
 import { proposalsOf, TestFamilies, type Role } from "@/tests/support/family";
 import type { LoginUser } from "@/tests/support/login";
@@ -64,17 +63,6 @@ describe("献立を読む", () => {
     const { isError, data } = await call("get_meal_plan", { from: "2026-12-28", to: "2026-12-28" });
     expect(isError).toBe(false);
     expect(data).toMatchObject({ days: [{ date: "2026-12-28", dishes: [{ name: "肉じゃが" }] }] });
-  });
-
-  it("家族を2つ持つ人なら、先に入った家族の献立を返す", async () => {
-    const [first, second] = [await joinFamily("owner"), await joinFamily("owner")];
-    await adminDb`update public.household_members set created_at = now() + interval '1 day'
-      where household_id = ${first}`;
-    await families.addMeal(first, { date: "2026-12-28", name: "あとの家族の料理" });
-    await families.addMeal(second, { date: "2026-12-28", name: "先の家族の料理" });
-    const { text } = await call("get_meal_plan", { from: "2026-12-28", to: "2026-12-28" });
-    expect(text).toContain("先の家族の料理");
-    expect(text).not.toContain("あとの家族の料理");
   });
 
   it("まだ家族に入っていない人なら、その理由を知らせる", async () => {

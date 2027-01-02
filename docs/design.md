@@ -106,7 +106,7 @@ APIキー\
 | --- | --- | --- |
 | `profiles` | `id`、`display_name` | `id`はSupabase Authのユーザー |
 | `households` | `id`、`name`、`default_servings`、`rounding_mode`、`share_menu`、`share_shopping` | 換算方法は家族共通 |
-| `household_members` | `household_id`、`user_id`、`role` | `role`は`owner`・`editor`・`viewer` |
+| `household_members` | `household_id`、`user_id`、`role` | `role`は`owner`・`editor`・`viewer`。1人が入れる家族は1つだけ |
 | `household_invites` | `household_id`、`token_hash`、`role`、`expires_at`、`used_at` | 期限は7日、1回だけ有効。リンクの文字列はハッシュで保存 |
 | `ai_permissions` | `household_id`、`action`、`enabled` | AIに許可する操作 |
 
@@ -114,9 +114,9 @@ APIキー\
 
 | テーブル | 主な列 | 補足 |
 | --- | --- | --- |
-| `recipes` | `id`、`household_id`、`title`、`dish_role`、`servings`、`minutes`、`tags`、`source_type`、`source_url`、`image_path`、`registered_via` | `servings`は必須。同じ家族内で`source_url`の重複を禁止 |
-| `recipe_ingredients` | `recipe_id`、`position`、`ingredient_id`、`name_text`、`quantity`、`unit`、`raw_text` | 「適量」は`quantity`を空にする。元の表記を`raw_text`に残す |
-| `recipe_steps` | `recipe_id`、`position`、`body` | 手順 |
+| `recipes` | `id`、`household_id`、`title`、`dish_role`、`servings`、`minutes`、`tags`、`source_url`、`registered_via`、`created_by` | `servings`は必須。同じ家族内で`source_url`の重複を禁止。写真の`image_path`は、写真を入れるときに足す |
+| `recipe_ingredients` | `household_id`、`recipe_id`、`position`、`name`、`quantity`、`unit`、`raw_text` | 「適量」は`quantity`を空にする。元の表記を`raw_text`に残す。食材データに結び付ける`ingredient_id`は、段階3で足す |
+| `recipe_steps` | `household_id`、`recipe_id`、`position`、`body` | 手順 |
 | `ingredients` | `id`、`household_id`、`name`、`category`、`buy_unit`、`buy_unit_grams`、`buy_step` | `household_id`が空なら全員共通の食材 |
 | `ingredient_aliases` | `ingredient_id`、`alias` | 「たまねぎ」「玉葱」を「玉ねぎ」にまとめる |
 | `ingredient_overrides` | `household_id`、`ingredient_id`、`buy_unit_grams` | 家族が変えた目安の重さ |
@@ -346,10 +346,10 @@ AIの接続に不確かな点が多いので、本体を作る前に小さな接
 | --- | --- | --- |
 | 0. 接続テスト | 読み取り・書き込みを1つずつ持つ共通処理と、そのAPI・MCP | ClaudeとChatGPTはMCP、MuseはAPIで試し、書き込みまで成功したかを記録できる |
 | 1. 土台 | ログイン、家族グループ、RLS、レシピの登録・検索 | 別の家族のデータが読めず、書けない |
-| 2. 献立 | 表示、組み立て、貼り付け登録、レシピの同時表示 | 1〜7日を登録でき、副菜3品、既存レシピへの入れ替え、料理ごとの人数変更ができる。その日のレシピを並べて見られる |
+| 2. 献立 | 表示、組み立て、貼り付け登録、AIから届いた提案の確認、レシピの同時表示 | 1〜7日を登録でき、AIから届いた提案も人が確認して登録できる。副菜3品、既存レシピへの入れ替え、料理ごとの人数変更ができる。その日のレシピを並べて見られる |
 | 3. 買い物リスト | 換算、3つのまとめ方、チェック、手入力 | にんじんの例が3通りとも設計どおりに出る |
 | 4. 共有 | 招待、権限、即時反映 | 別アカウントのチェックが、再読み込みなしで映る |
-| 5. AI連携 | 全操作のAPIとMCP、APIキー、許可設定、届いた提案 | APIとMCPからは献立を直接書けず、提案を人が登録できる。無効にしたキーは使えない |
+| 5. AI連携 | 全操作のAPIとMCP、APIキー、許可設定 | APIとMCPからは献立を直接書けない。無効にしたキーは使えない |
 
 自動テストは、買い物の計算、RLS、提案JSONの検査の3つを優先します。RLSは、管理者・編集者・閲覧者・部外者・MCP・APIキーの6通りで確認します。
 

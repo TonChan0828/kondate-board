@@ -77,7 +77,7 @@ export function openApiDocument(origin: string) {
       "/recipes": {
         get: {
           operationId: "searchRecipes",
-          summary: "登録済みのレシピを料理名で探す",
+          summary: "登録済みのレシピを、料理名・材料・種類・時間・タグで探す",
           parameters: queryParameters(recipeQuery),
           responses: {
             200: json("見つかったレシピ", schemaOf(recipeList, "output")),

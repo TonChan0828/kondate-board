@@ -1,14 +1,10 @@
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { AI_NAME, CALLBACK, codeIn, TestAi } from "../support/ai";
-import { TestFamilies } from "../support/family";
+import type { TestFamilies } from "../support/family";
 import { sessionCookies } from "../support/login";
+import { logIn as logInTo, test as base, setCookies } from "./fixtures";
 
-const test = base.extend<{ families: TestFamilies; ai: TestAi }>({
-  families: async ({}, provide) => {
-    const families = new TestFamilies();
-    await provide(families);
-    await families.removeAll();
-  },
+const test = base.extend<{ ai: TestAi }>({
   ai: async ({}, provide) => {
     const ai = new TestAi();
     await provide(ai);
@@ -16,17 +12,10 @@ const test = base.extend<{ families: TestFamilies; ai: TestAi }>({
   },
 });
 
-/** ログインした家族の管理者。Google の画面の代わりに、ログイン後の Cookie を渡す。 */
 async function logIn(page: Page, families: TestFamilies, origin: string) {
-  const [householdId, user] = [
-    await families.createHousehold("翔の家族"),
-    await families.createLoginUser(),
-  ];
-  await families.join(householdId, user.userId);
-  await families.addMeal(householdId, { date: "2026-12-28", name: "肉じゃが" });
-  const cookies = await sessionCookies(user.session);
-  await page.context().addCookies(cookies.map((cookie) => ({ ...cookie, url: origin })));
-  return { householdId, userId: user.userId };
+  const member = await logInTo(page, families, origin);
+  await families.addMeal(member.householdId, { date: "2026-12-28", name: "肉じゃが" });
+  return member;
 }
 
 /** AI の戻り先へ移ろうとしたときの URL。外部には接続しない。 */
@@ -220,8 +209,7 @@ test("まだ家族に入っていなければ、つなぐ前にそう知らせ�
   baseURL,
 }) => {
   const user = await families.createLoginUser();
-  const cookies = await sessionCookies(user.session);
-  await page.context().addCookies(cookies.map((cookie) => ({ ...cookie, url: baseURL! })));
+  await setCookies(page, baseURL!, await sessionCookies(user.session));
   const connecting = ai.connect(`${baseURL}/api/mcp`, async (authorizationUrl) => {
     await page.goto(authorizationUrl.href);
     await expect(page.getByText("まだ家族に入っていません")).toBeVisible();

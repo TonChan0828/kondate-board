@@ -8,8 +8,7 @@ import { generateApiKey, hashApiKey } from "../lib/auth/api-key.ts";
 import { ConfigError } from "../lib/config.ts";
 import { connect } from "../lib/db/connect.ts";
 
-const USAGE =
-  "使い方: npm run key:issue -- --email <メール> --name <用途> --access <read|propose> [--household <ID>]";
+const USAGE = "使い方: npm run key:issue -- --email <メール> --name <用途> --access <read|propose>";
 
 class Refused extends Error {}
 
@@ -19,42 +18,32 @@ function readArguments() {
       email: { type: "string" },
       name: { type: "string" },
       access: { type: "string" },
-      household: { type: "string" },
     },
   });
-  const { email, name, access, household } = values;
+  const { email, name, access } = values;
   if (!email || !name || (access !== "read" && access !== "propose")) throw new Refused(USAGE);
-  return { email, name, access, household };
+  return { email, name, access };
 }
 
 async function issue(url: string) {
-  const { email, name, access, household } = readArguments();
+  const { email, name, access } = readArguments();
   const { hostname } = new URL(url);
   const sql = connect(url);
   try {
-    const memberships = await sql<{ household_id: string; user_id: string; name: string }[]>`
+    const [owner] = await sql<{ household_id: string; user_id: string; name: string }[]>`
       select m.household_id, m.user_id, h.name
       from auth.users u
       join public.household_members m on m.user_id = u.id
       join public.households h on h.id = m.household_id
-      where lower(u.email) = lower(${email})
-      order by m.created_at, m.household_id`;
-    const candidates = household
-      ? memberships.filter(({ household_id }) => household_id === household)
-      : memberships;
-    if (candidates.length === 0) throw new Refused("この人が入っている家族が見つかりません。");
-    if (candidates.length > 1) {
-      const list = candidates.map(({ household_id, name }) => `  ${household_id}  ${name}`);
-      throw new Refused(["--household で家族を1つ選んでください。", ...list].join("\n"));
-    }
+      where lower(u.email) = lower(${email})`;
+    if (!owner) throw new Refused("この人が入っている家族が見つかりません。");
 
-    const [owner] = candidates;
     const key = generateApiKey();
     await sql`
       insert into public.api_keys (household_id, user_id, name, key_hash, last4, access)
-      values (${owner!.household_id}, ${owner!.user_id}, ${name}, ${hashApiKey(key)},
+      values (${owner.household_id}, ${owner.user_id}, ${name}, ${hashApiKey(key)},
         ${key.slice(-4)}, ${access})`;
-    console.log(`接続先: ${hostname}\n家族: ${owner!.name}\nこのキーは、もう一度表示できません。`);
+    console.log(`接続先: ${hostname}\n家族: ${owner.name}\nこのキーは、もう一度表示できません。`);
     console.log(key);
   } finally {
     await sql.end();

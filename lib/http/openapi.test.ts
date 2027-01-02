@@ -34,9 +34,25 @@ describe("AI に渡す API の仕様書", () => {
         name: "q",
         in: "query",
         required: false,
-        description: expect.stringContaining("料理名"),
+        description: expect.stringMatching(/料理名.*材料/),
       }),
+      ...["dish_role", "max_minutes", "tag", "offset"].map((name) =>
+        expect.objectContaining({
+          name,
+          in: "query",
+          required: false,
+          description: expect.any(String),
+        }),
+      ),
     ]);
+  });
+
+  it("検索の数の条件は、整数であることと範囲も載っている", () => {
+    const schemaOf = (name: string) =>
+      document.paths["/recipes"].get.parameters.find((parameter) => parameter.name === name)!
+        .schema;
+    expect(schemaOf("max_minutes")).toMatchObject({ type: "integer", maximum: 32_767 });
+    expect(schemaOf("offset")).toMatchObject({ type: "integer", minimum: 0, default: 0 });
   });
 
   it("提案の形は、実際の検査と同じ上限で載っている", () => {
